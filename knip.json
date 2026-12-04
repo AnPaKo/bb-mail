@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["server.ts", "app.tsx", "tests/**/*.test.ts"],
+  "project": ["src/**/*.{ts,tsx}", "lib/utils.ts"],
+  "ignoreDependencies": [
+    "@types/*",
+    "@radix-ui/react-dialog",
+    "@radix-ui/react-slot",
+    "class-variance-authority"
+  ]
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.env
+.env.*
+toast-secret.hex
+.DS_Store
+Thumbs.db
