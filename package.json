@@ -1,7 +1,7 @@
 {
   "name": "bb-plugin-email",
-  "version": "1.0.0",
-  "description": "Light & powerful AI email client for BB — local-first, zero-lag Gmail & IMAP/SMTP with 1-click AI setup, summaries, replies, smart filters, and native mobile/desktop UX.",
+  "version": "1.0.1",
+  "description": "Fast, private AI email client for BB — one-click Ignore & Spam, thread summaries, guided replies, and instant OS alerts across Gmail & IMAP.",
   "author": "Anton Kochetkov (https://github.com/AnPaKo)",
   "license": "MIT",
   "homepage": "https://github.com/AnPaKo/bb-mail#readme",
@@ -39,7 +39,7 @@
   },
   "bb": {
     "name": "BB Mail",
-    "description": "Light & powerful AI email client for BB — local-first, zero-lag Gmail & IMAP/SMTP with 1-click AI onboarding, summaries, replies, smart filters, and OS notifications.",
+    "description": "Fast, private AI email client for Gmail & IMAP — one-click Ignore & Spam, thread summaries, guided replies, and instant OS alerts.",
     "branding": {
       "icon": "Mail"
     },
