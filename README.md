@@ -8,19 +8,17 @@
 
 **Zero cloud relay. Zero lag. Only the emails that matter — the exact second they arrive.**
 
-**BB Mail** is an open-source, local-first multi-account email client built directly into **BB**. Spend 5 minutes clicking **Ignore** and **Spam** on incoming noise and transform your inbox into a quiet, real-time VIP radar — while archived mail stays locally indexed for you and your AI agents, and BB's native AI handles everything from 6-step Google Cloud OAuth setup to multi-language thread summaries and guided replies.
+**BB Mail** is an open-source, local-first multi-account email client built directly into **BB**. Mute recurring noise with one-click **Ignore** and **Spam** auto-filters — keeping archived mail locally indexed for you and your AI agents — while BB's native AI handles everything from 6-step Google Cloud OAuth setup to multi-language thread summaries and guided replies.
 
-[5-Minute VIP Radar (Ignore & Spam)](#-turn-inbox-chaos-into-a-real-time-vip-radar-in-5-minutes) · [AI Superpowers](#-what-we-do-with-ai) · [Engineering Know-How](#-engineering-know-how--built-for-speed--cleanliness) · [Install in 1 Command](#-quick-install) · [Setup Super-Guide](#-setup-super-guide) · [Shortcuts](#-keyboard-shortcuts) · [CLI & Agent Skill](#-cli--agent-integration) · [Security](#-local-first-security-architecture) · [Report a Bug](https://github.com/AnPaKo/bb-mail/issues)
+[One-Click Ignore & Spam](#-one-click-ignore--spam--keep-only-what-matters) · [AI Superpowers](#-what-we-do-with-ai) · [Engineering Know-How](#-engineering-know-how--built-for-speed--cleanliness) · [Install in 1 Command](#-quick-install) · [Setup Super-Guide](#-setup-super-guide) · [Shortcuts](#-keyboard-shortcuts) · [CLI & Agent Skill](#-cli--agent-integration) · [Security](#-local-first-security-architecture) · [Report a Bug](https://github.com/AnPaKo/bb-mail/issues)
 
 ![BB Mail unified inbox with per-mailbox counters, drag-and-drop folders, and live activity log](./screenshots/inbox.png)
 
 ---
 
-## 🎯 Turn Inbox Chaos Into a Real-Time VIP Radar in 5 Minutes
+## 🎯 One-Click Ignore & Spam — Keep Only What Matters
 
-If you get hundreds of emails a day — alerts, Jira updates, newsletters, cold outreach, receipts, and real client messages mixed together — **BB Mail's flagship `Ignore` & `Spam` workflow** is built to solve that permanently.
-
-Spend **5 to 30 minutes** clicking **Ignore** or **Spam** (inside BB Mail, or **straight from your interactive OS popup notifications** without even switching windows). From that point on, your email behaves like a precision filter:
+Click **Ignore** or **Spam** once — inside BB Mail or **straight from your interactive OS popup notifications** without switching windows — and BB Mail builds smart filters automatically so that noise never clutters your Inbox again:
 
 - **⚡ Only truly important emails interrupt you — the exact second they arrive.** Real people, urgent requests, direct replies, and security logins hit a razor-clean Inbox with instant native OS notifications.
 - **🛡️ `Spam` eliminates junk permanently.** One click builds a smart auto-filter, sweeps every matching copy out of your Inbox, fires **DNS-pinned RFC 8058 one-click unsubscribe** (with automatic browser fallback on HTTP 405/3xx), and purges spam cleanly **without triggering Google Workspace spam-spike alerts** — so it never bothers you again.

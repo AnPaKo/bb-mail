@@ -1,6 +1,6 @@
 Your Gmail and IMAP inboxes — fast, private, and quiet, right inside BB.
 
-Stop drowning in alerts, newsletters, and spam. Spend five minutes clicking **Ignore** and **Spam**, and your inbox only pings you for emails that actually matter.
+Stop drowning in alerts, newsletters, and spam. Click **Ignore** or **Spam** once — and your inbox only pings you for emails that actually matter.
 
 - **One-click Ignore & Spam** — silence noise forever from the app or straight from desktop notifications. Spam gets unsubscribed and gone for good; ignored mail moves quietly to your archive, where you or your AI agents can search it anytime.
 - **AI setup in minutes** — let a BB agent handle Gmail OAuth, IMAP/SMTP discovery, and desktop notification setup for you. No hunting through Google Cloud menus.
