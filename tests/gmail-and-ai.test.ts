@@ -10,6 +10,7 @@ import type { MessageRow } from "../src/db.js";
 import {
   buildRawMimeMessage,
   gmailResourceToRow,
+  isTokenRevokedError,
   parseFromHeader,
 } from "../src/gmail.js";
 import {
@@ -30,6 +31,13 @@ describe("gmailResourceToRow & ai-helper", () => {
       name: "plain@example.com",
       email: "plain@example.com",
     });
+  });
+
+  it("detects permanent OAuth token revocation/expiry errors cleanly", () => {
+    expect(isTokenRevokedError("Token error: Token has been expired or revoked.")).toBe(true);
+    expect(isTokenRevokedError("Gmail token refresh failed (acc1): invalid_grant")).toBe(true);
+    expect(isTokenRevokedError("HTTP 503 Service Unavailable")).toBe(false);
+    expect(isTokenRevokedError(null)).toBe(false);
   });
 
   it("extracts Reply-To, SPAM flag, and never inlines SVG cid images", () => {

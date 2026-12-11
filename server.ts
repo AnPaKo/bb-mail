@@ -44,6 +44,7 @@ import {
   downloadAttachment,
   fetchGmailRawMessage,
   fetchGmailThread,
+  isTokenRevokedError,
   resolveOAuthForAccount,
   searchGmailServer,
   sendGmailMessage,
@@ -64,6 +65,7 @@ import {
   testAndSaveImapAccount,
 } from "./src/imap-smtp.js";
 import {
+  AUTH_ACCOUNTS_SENTINEL,
   diagnosePlatformNotifications,
   disposeNotifications,
   ensureNotificationSetup,
@@ -71,6 +73,7 @@ import {
   getPlatformNotificationInfo,
   installNotificationHelper,
   openOsNotificationSettings,
+  sendAuthExpiredNotification,
   sendEmailNotification,
   sendSummaryNotification,
   ToastTokenStore,
@@ -328,10 +331,19 @@ const plugin = async (bb: BbPluginApi) => {
     });
   };
 
+  const notifiedAuthErrorAccounts = new Set<string>();
+
   const handleDirectNotificationAction = async (
     action: ToastActionKind,
     messageId: string,
   ): Promise<void> => {
+    if (messageId === AUTH_ACCOUNTS_SENTINEL) {
+      pendingOpen = { messageId: AUTH_ACCOUNTS_SENTINEL, at: Date.now() };
+      activityLog.push("info", "notify", "Reconnect notification clicked: open Accounts");
+      bb.realtime.publish(EMAIL_OPEN, { messageId: AUTH_ACCOUNTS_SENTINEL });
+      void focusBbWindow();
+      return;
+    }
     if (messageId === "test:demo") {
       const label =
         action === "view"
@@ -546,11 +558,41 @@ const plugin = async (bb: BbPluginApi) => {
       for (const r of results) {
         if (r.status !== "fulfilled" || !r.value) continue;
         const { acc, res } = r.value;
+        notifiedAuthErrorAccounts.delete(acc.id);
         totalSynced += res.totalSynced;
         if (acc.notify_enabled !== 0) {
           for (const m of res.newlyArrived) {
             arrivedBatch.push({ msg: m, accountEmail: acc.email });
           }
+        }
+      }
+
+      const newlyExpiredAuthEmails: string[] = [];
+      for (const err of errors) {
+        if (
+          isTokenRevokedError(err.error) &&
+          !notifiedAuthErrorAccounts.has(err.accountId)
+        ) {
+          notifiedAuthErrorAccounts.add(err.accountId);
+          newlyExpiredAuthEmails.push(err.email);
+        }
+      }
+      if (newlyExpiredAuthEmails.length > 0) {
+        const s = await settings.get();
+        if (s.windowsNotifications && (await ensureNotifyOnce())) {
+          activityLog.push(
+            "warn",
+            "auth",
+            `Sending reconnect OS alert for ${newlyExpiredAuthEmails.join(", ")}`,
+          );
+          await sendAuthExpiredNotification(
+            newlyExpiredAuthEmails,
+            toastTokens,
+            bb.server.loopbackBaseUrl,
+            handleDirectNotificationAction,
+          ).catch((e) =>
+            bb.log.warn(`OS auth-expired notification error: ${String(e)}`),
+          );
         }
       }
 
@@ -966,6 +1008,7 @@ const plugin = async (bb: BbPluginApi) => {
         crypto,
         oauth,
         ({ email, accountId }) => {
+          notifiedAuthErrorAccounts.delete(accountId);
           bb.log.info(`Connected Gmail account ${accountId}`);
           activityLog.push("info", "auth", "Gmail account connected", email);
           bb.realtime.publish("email:connected", { email, accountId });

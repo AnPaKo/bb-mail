@@ -145,11 +145,11 @@ You have two paths — **both use your own private Google Cloud OAuth client**, 
 
 #### Path B: Manual Step-by-Step Setup (~5 min)
 1. Follow the built-in **Step-by-Step Manual Guide** inside **Accounts** or **[docs/GMAIL_SETUP.md](docs/GMAIL_SETUP.md)**:
-   - Create a Google Cloud Project → Enable **Gmail API** → Configure **OAuth Consent Screen** (**External**, keep in **Testing** mode; or **Internal** for single-org Workspace) → Add **all** your Gmail addresses under **Test users** → Add scopes `https://mail.google.com/` and `https://www.googleapis.com/auth/gmail.settings.basic` → Create a **Desktop app** OAuth Client → Download JSON.
+   - Create a Google Cloud Project → Enable **Gmail API** → Configure **OAuth Consent Screen** (**External**) → Fill **Branding** links + Authorized domain (`github.com`) → Click **Publish app** (**In production** — no Google verification needed under 100 users, permanently disables 7-day token expiry!) → Add scopes `https://mail.google.com/` and `https://www.googleapis.com/auth/gmail.settings.basic` → Create a **Desktop app** OAuth Client → Download JSON.
 2. Upload or paste `client_secret_*.json` in **Accounts → Google OAuth2 Setup** and click **Save OAuth Credentials**.
 3. Click **Connect Gmail** and repeat for as many Gmail / Workspace mailboxes as you want.
 
-> **Tip on External Testing Mode:** Google refreshes External Testing-mode tokens for 7 days. When a mailbox asks to reconnect, click **Reconnect** in **Accounts** (~5 seconds). If all your accounts belong to one Google Workspace organization, pick **Internal** audience to avoid the 7-day expiry completely.
+> **Never deal with 7-day expiry:** Publishing your personal OAuth app to **In production** (up to 100 users, no verification review required) disables Google's 7-day Testing-mode refresh token expiration permanently. If a token is ever revoked, BB Mail immediately alerts you with an in-app banner and OS notification.
 
 ### Step 2 — Connect Any IMAP / SMTP Mailbox (No Google Cloud Needed)
 

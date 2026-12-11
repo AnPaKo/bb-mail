@@ -591,6 +591,15 @@ export const resolveOAuthForAccount = (
   return globalOAuth;
 };
 
+export const isTokenRevokedError = (
+  errMsg: string | null | undefined,
+): boolean => {
+  if (!errMsg) return false;
+  return /invalid_grant|expired or revoked|token has been revoked|token error:|token refresh failed/i.test(
+    errMsg,
+  );
+};
+
 const tokenRefreshInFlight = new Map<string, Promise<string>>();
 
 const getValidAccessToken = async (
@@ -630,6 +639,7 @@ const getValidAccessToken = async (
     const text = await res.text();
     let json: {
       access_token?: string;
+      refresh_token?: string;
       expires_in?: number;
       error?: string;
       error_description?: string;
@@ -649,9 +659,20 @@ const getValidAccessToken = async (
       throw new Error(`Gmail token refresh failed (${latest.id}): ${msg}`);
     }
     const expiresAt = Date.now() + ((json.expires_in ?? 3600) - 60) * 1000;
-    db.prepare(
-      "UPDATE accounts SET access_token_enc = ?, token_expires_at = ?, last_error = NULL WHERE id = ?",
-    ).run(crypto.encrypt(json.access_token), expiresAt, latest.id);
+    if (json.refresh_token && json.refresh_token.trim().length > 0) {
+      db.prepare(
+        "UPDATE accounts SET access_token_enc = ?, refresh_token_enc = ?, token_expires_at = ?, last_error = NULL WHERE id = ?",
+      ).run(
+        crypto.encrypt(json.access_token),
+        crypto.encrypt(json.refresh_token.trim()),
+        expiresAt,
+        latest.id,
+      );
+    } else {
+      db.prepare(
+        "UPDATE accounts SET access_token_enc = ?, token_expires_at = ?, last_error = NULL WHERE id = ?",
+      ).run(crypto.encrypt(json.access_token), expiresAt, latest.id);
+    }
     return json.access_token;
   })().finally(() => {
     tokenRefreshInFlight.delete(fresh.id);

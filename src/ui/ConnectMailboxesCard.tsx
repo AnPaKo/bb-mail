@@ -836,8 +836,11 @@ export const ConnectMailboxesCard = ({
                                 >
                                   Google Auth Platform → Audience ↗
                                 </a>{" "}
-                                → External → add all Gmail addresses to Test
-                                Users.
+                                → External → complete Branding links (e.g.
+                                home page + privacy URL + authorized domain),
+                                then click <strong>Publish app</strong> (In
+                                production, no verification needed up to 100
+                                users — prevents 7-day token expiry).
                               </li>
                               <li>
                                 Add scopes <code>https://mail.google.com/</code>{" "}

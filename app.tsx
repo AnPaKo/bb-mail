@@ -1201,6 +1201,11 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
     setDebouncedSearchQuery("");
     setOnlyUnread(false);
     setServerSearchQuery(null);
+    if (messageId === "__accounts__") {
+      setOnboardingDismissed(true);
+      setTab("accounts");
+      return;
+    }
     if (messageId !== "test:demo") {
       suppressAutoSelectRef.current = true;
       pendingAutoSelectRef.current = false;
@@ -3406,6 +3411,18 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
     () => accounts.some((a) => Boolean(a.lastError)),
     [accounts],
   );
+  const expiredAuthAccounts = useMemo(
+    () =>
+      accounts.filter(
+        (a) =>
+          a.provider === "gmail_oauth" &&
+          Boolean(a.lastError) &&
+          /invalid_grant|expired or revoked|token has been revoked|token error:|token refresh failed/i.test(
+            a.lastError ?? "",
+          ),
+      ),
+    [accounts],
+  );
 
   // Restore scroll position once when returning to the mobile list from Reader
   useLayoutEffect(() => {
@@ -4040,6 +4057,56 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
                     </div>
                   </>
                 )}
+              </div>
+            )}
+
+          {stateLoaded &&
+            expiredAuthAccounts.length > 0 &&
+            !composeOpen && (
+              <div
+                role="alert"
+                className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-destructive/35 bg-destructive/12 px-3 py-2 text-xs text-destructive"
+              >
+                <div className="min-w-0 flex-1">
+                  <span className="font-semibold">
+                    Gmail authorization expired
+                  </span>{" "}
+                  for{" "}
+                  <span className="font-medium">
+                    {expiredAuthAccounts[0]!.email}
+                    {expiredAuthAccounts.length > 1
+                      ? ` (+${expiredAuthAccounts.length - 1} more)`
+                      : ""}
+                  </span>{" "}
+                  — new mail sync is paused.{" "}
+                  <span className="opacity-85">
+                    (Publish your Google OAuth app to &ldquo;In production&rdquo; to stop 7-day expiry.)
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    className="h-7 px-2.5 text-xs"
+                    disabled={connecting}
+                    onClick={() => void handleConnectAccount()}
+                  >
+                    {connecting ? "Opening Google…" : "Reconnect Gmail"}
+                  </Button>
+                  {tab !== "accounts" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() => {
+                        setOnboardingDismissed(true);
+                        switchTab("accounts");
+                      }}
+                    >
+                      Accounts
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
 

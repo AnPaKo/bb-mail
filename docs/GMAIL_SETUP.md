@@ -41,18 +41,19 @@ You only need to do this **once**. A single personal OAuth Client supports unlim
    - App name: **`BB Email`**
    - User support email: pick your primary Google email.
 3. **Audience**:
-   - Select **External**.
-   - **Important:** Keep Publishing status as **Testing**. You do **not** need to publish to Production or go through Google's security audit. Note that Google expires External Testing-mode refresh tokens after **7 days** — when an account asks to reconnect, click **Reconnect** in **Email → Accounts** (takes ~5 seconds). If all your accounts belong to one Google Workspace org, you can choose **Internal** instead to avoid the 7-day expiry.
+   - Select **External** (or **Internal** if all your accounts belong to a single Google Workspace org).
 4. **Contact Information**: enter your email address and click **Create / Save**.
 
-### Step 4 — Add ALL Your Gmail Addresses to Test Users (Critical!)
+### Step 4 — Switch to "In production" (Prevents 7-Day Token Expiry!)
 
-1. Open [Google Auth Platform — Audience](https://console.cloud.google.com/auth/audience).
-2. Under **Test users**, click **+ Add users**.
-3. Enter **every** personal Gmail and Google Workspace email address you want to connect (up to 100 addresses).
-4. Click **Save**.
+Google automatically revokes OAuth refresh tokens every **7 days** when an External app stays in **Testing** mode. Switching to **In production** permanently stops 7-day expiration — and you do **not** need to submit for Google verification (unverified Production apps work for up to **100 personal users**):
 
-> **Warning:** If you forget to add an email address here, Google will reject sign-in with **`Error 403: access_denied`**. You can come back and add more addresses anytime later.
+1. Open [Google Auth Platform — Branding](https://console.cloud.google.com/auth/branding).
+2. Fill **Application home page** (`https://github.com/AnPaKo/bb-mail`), **Application privacy policy link** (`https://github.com/AnPaKo/bb-mail#local-first-security-architecture`), click **+ Add domain** under **Authorized domains** and add `github.com`, then click **Save** *(do not upload a logo)*.
+3. Open [Google Auth Platform — Audience](https://console.cloud.google.com/auth/audience) and click **Publish app → Confirm**.
+4. Ignore the yellow *"Your app requires verification"* banner — under the 100-user cap your private mailboxes connect normally (you only click *Advanced → Go to BB Email (unsafe)* once per mailbox) and your refresh tokens will **never expire after 7 days**.
+
+> **Prefer Testing mode instead?** You can skip publishing and list each mailbox under **Test users** on [Audience](https://console.cloud.google.com/auth/audience), but Google will require a quick 5-second **Reconnect** every 7 days.
 
 ### Step 5 — Add Required Gmail Scopes
 
@@ -102,7 +103,7 @@ https://www.googleapis.com/auth/gmail.settings.basic
 | `Error 400: redirect_uri_mismatch` | Client was created as **Web application** instead of **Desktop app** | Create a new client with Application type = **Desktop app** and save its credentials. |
 | `Error 403: Gmail API has not been used` | Gmail API is disabled in the selected project | Open [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com) and click **Enable**. |
 | `"Google hasn't verified this app"` warning | Normal for personal OAuth apps in **Testing** mode | Click **Advanced → Go to BB Email (unsafe)**. |
-| `invalid_grant` after 7 days | Google automatically expires External Testing-mode refresh tokens every 7 days | Click **Reconnect** next to the account in **Email → Accounts** (takes ~5 seconds), or if all accounts are in one Google Workspace org, switch Audience to **Internal**. |
+| `invalid_grant` / *"Token has been expired or revoked"* after 7 days | Google automatically expires External **Testing**-mode refresh tokens every 7 days | Complete Branding (home page + privacy URL + authorized domain), click **Publish app → Confirm** on [Audience](https://console.cloud.google.com/auth/audience) to switch to **In production** (no Google verification needed under 100 users), then click **Reconnect** once per mailbox in **BB Mail → Accounts** to issue permanent tokens. |
 | Browser did not pop open on Connect | OS background restriction | Click the **Open Google Sign-In ↗** link that appears right under **Connected Mailboxes**. |
 
 ---

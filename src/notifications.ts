@@ -1430,3 +1430,58 @@ export const sendSummaryNotification = async (
     );
   }
 };
+
+export const AUTH_ACCOUNTS_SENTINEL = "__accounts__";
+
+export const sendAuthExpiredNotification = async (
+  emails: string[],
+  tokens: ToastTokenStore,
+  loopbackBaseUrl: string,
+  onDirectAction?: DirectActionCallback,
+): Promise<void> => {
+  if (emails.length === 0) return;
+  const first = emails[0]!;
+  const extra = emails.length > 1 ? ` (+${emails.length - 1} more)` : "";
+  const title = "BB Mail — Reconnect required";
+  const body = `Gmail authorization expired for ${first}${extra}. Click to open Accounts and reconnect.`;
+
+  if (process.platform === "win32") {
+    const viewTok = tokens.sign("view", AUTH_ACCOUNTS_SENTINEL);
+    const toastXml = `<toast duration="long" launch="bb-email://open?token=${viewTok}" activationType="protocol">
+  <visual>
+    <binding template="ToastGeneric">
+      <text>${escapeXml(title)}</text>
+      <text>${escapeXml(body)}</text>
+    </binding>
+  </visual>
+</toast>`;
+    await showRawWindowsToast(toastXml);
+    return;
+  }
+
+  if (process.platform === "darwin") {
+    const viewTok = tokens.sign("view", AUTH_ACCOUNTS_SENTINEL);
+    const base = loopbackBaseUrl.replace(/\/$/, "");
+    const viewUrl = `${base}/api/v1/plugins/email/http/toast-action?token=${viewTok}`;
+    await sendMacNotification(
+      "BB Mail",
+      title,
+      body,
+      viewUrl,
+      AUTH_ACCOUNTS_SENTINEL,
+      false,
+      onDirectAction,
+    );
+    return;
+  }
+
+  if (process.platform === "linux") {
+    sendLinuxInteractiveNotification(
+      title,
+      body,
+      AUTH_ACCOUNTS_SENTINEL,
+      false,
+      onDirectAction,
+    );
+  }
+};
