@@ -205,6 +205,8 @@ export const rpcContract = defineRpcContract({
       osNotificationPermissionFixSteps: z.string().nullable(),
       osNotificationCanOpenSettings: z.boolean(),
       aiLanguage: z.string(),
+      autoUpdate: z.boolean(),
+      pluginVersion: z.string(),
       syncing: z.boolean(),
       inboxTotal: z.number(),
       unreadTotal: z.number(),
@@ -240,6 +242,10 @@ export const rpcContract = defineRpcContract({
     output: z.object({ ok: z.literal(true) }),
   },
   config_set_notifications: {
+    input: z.object({ enabled: z.boolean() }).strict(),
+    output: z.object({ enabled: z.boolean() }),
+  },
+  config_set_auto_update: {
     input: z.object({ enabled: z.boolean() }).strict(),
     output: z.object({ enabled: z.boolean() }),
   },

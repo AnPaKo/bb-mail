@@ -250,6 +250,8 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
   const [notifyBannerDismissed, setNotifyBannerDismissed] = useState(false);
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const [aiLanguage, setAiLanguage] = useState(DEFAULT_AI_LANGUAGE);
+  const [autoUpdate, setAutoUpdate] = useState(true);
+  const [pluginVersion, setPluginVersion] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [accounts, setAccounts] = useState<AccountDto[]>([]);
   const [inboxTotal, setInboxTotal] = useState(0);
@@ -760,6 +762,8 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
       setOsNotificationPermissionFixSteps(s.osNotificationPermissionFixSteps);
       setOsNotificationCanOpenSettings(s.osNotificationCanOpenSettings);
       setAiLanguage(s.aiLanguage);
+      setAutoUpdate(s.autoUpdate);
+      setPluginVersion(s.pluginVersion);
       setSyncing(s.syncing);
       setAccounts(s.accounts);
       setInboxTotal(s.inboxTotal);
@@ -3064,6 +3068,18 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
     }
   };
 
+  const handleToggleAutoUpdate = async (enabled: boolean) => {
+    const prev = autoUpdate;
+    setAutoUpdate(enabled);
+    try {
+      const res = await rpc.call("config_set_auto_update", { enabled });
+      setAutoUpdate(res.enabled);
+    } catch (e) {
+      setAutoUpdate(prev);
+      showToast({ text: String(e), error: true });
+    }
+  };
+
   const handleDetectMailboxes = async (emails: string[]) => {
     const res = await rpc.call("mailboxes_detect", { emails });
     return res.mailboxes;
@@ -4598,6 +4614,8 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
               installingNotifyHelper={installingNotifyHelper}
               checkingNotifyStatus={checkingNotifyStatus}
               aiLanguage={aiLanguage}
+              autoUpdate={autoUpdate}
+              pluginVersion={pluginVersion}
               connecting={connecting}
               pendingAuthUrl={pendingAuthUrl}
               onDetectMailboxes={handleDetectMailboxes}
@@ -4614,6 +4632,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
               onInstallNotificationHelper={handleInstallNotificationHelper}
               onOpenOsNotificationSettings={handleOpenOsNotificationSettings}
               onChangeAiLanguage={handleChangeAiLanguage}
+              onToggleAutoUpdate={handleToggleAutoUpdate}
               onTestToast={handleRecheckAndTestNotifications}
               onRequestAiGmailSetup={(emails, startFresh) =>
                 setGmailConfirmModal({ emails, startFresh })

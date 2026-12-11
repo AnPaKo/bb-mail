@@ -30,6 +30,8 @@ interface AccountsViewProps {
   installingNotifyHelper: boolean;
   checkingNotifyStatus: boolean;
   aiLanguage: string;
+  autoUpdate: boolean;
+  pluginVersion: string;
   connecting: boolean;
   pendingAuthUrl: string | null;
   onDetectMailboxes: (emails: string[]) => Promise<DetectedMailboxDto[]>;
@@ -58,6 +60,7 @@ interface AccountsViewProps {
   onInstallNotificationHelper: () => Promise<void>;
   onOpenOsNotificationSettings: () => Promise<void>;
   onChangeAiLanguage: (language: string) => Promise<void>;
+  onToggleAutoUpdate: (enabled: boolean) => Promise<void>;
   onTestToast: () => Promise<void>;
   onRequestAiGmailSetup: (emails: string[], startFresh: boolean) => void;
   onLaunchAiAssist: (prompt: string) => void;
@@ -81,6 +84,8 @@ export const AccountsView = ({
   installingNotifyHelper,
   checkingNotifyStatus,
   aiLanguage,
+  autoUpdate,
+  pluginVersion,
   connecting,
   pendingAuthUrl,
   onDetectMailboxes,
@@ -97,6 +102,7 @@ export const AccountsView = ({
   onInstallNotificationHelper,
   onOpenOsNotificationSettings,
   onChangeAiLanguage,
+  onToggleAutoUpdate,
   onTestToast,
   onRequestAiGmailSetup,
   onLaunchAiAssist,
@@ -588,6 +594,36 @@ export const AccountsView = ({
                 </option>
               ))}
             </select>
+          </div>
+        </section>
+
+        {/* 5. Automatic Updates */}
+        <section className="order-5 rounded-lg border border-border bg-card p-3.5 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold">Automatic Updates</h2>
+                {pluginVersion && pluginVersion !== "0.0.0" && (
+                  <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
+                    v{pluginVersion}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Silently checks for new BB Mail releases in the background and
+                updates automatically without prompts. Updates are recorded in
+                the Activity Log.
+              </p>
+            </div>
+            <label className="flex cursor-pointer select-none items-center gap-2.5 rounded-md border border-border bg-background/60 px-3 py-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={autoUpdate}
+                onChange={(e) => void onToggleAutoUpdate(e.target.checked)}
+                className="size-4 cursor-pointer accent-primary"
+              />
+              <span>Auto-update</span>
+            </label>
           </div>
         </section>
       </div>

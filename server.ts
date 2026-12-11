@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { ActivityLogBuffer, EMAIL_LOG } from "./src/activity-log.js";
 import { EmailAiHelper } from "./src/ai-helper.js";
+import { PluginAutoUpdater } from "./src/auto-update.js";
 import {
   DEFAULT_AI_LANGUAGE,
   getAiLanguageOption,
@@ -132,7 +133,21 @@ const plugin = async (bb: BbPluginApi) => {
   const activityLog = new ActivityLogBuffer(500, (entry) => {
     bb.realtime.publish(EMAIL_LOG, entry);
   });
-  activityLog.push("info", "system", "Email plugin initialized");
+  const autoUpdater = new PluginAutoUpdater();
+  const autoUpdateLogger = {
+    logInfo: (msg: string) => bb.log.info(msg),
+    logWarn: (msg: string) => bb.log.warn(msg),
+    activity: (level: "info" | "warn" | "error", msg: string) =>
+      activityLog.push(level, "system", msg),
+  };
+  activityLog.push(
+    "info",
+    "system",
+    `Email plugin initialized (v${autoUpdater.currentVersion})`,
+  );
+  void autoUpdater
+    .recordBootAndLogIfUpdated(bb.storage.kv, autoUpdateLogger)
+    .catch(() => {});
   void diagnosePlatformNotifications(true)
     .then((diag) => {
       if (!diag.supported) return;
@@ -167,6 +182,11 @@ const plugin = async (bb: BbPluginApi) => {
       type: "string",
       label: "Preferred language for AI summaries",
       default: DEFAULT_AI_LANGUAGE,
+    },
+    autoUpdate: {
+      type: "boolean",
+      label: "Automatically update BB Mail silently in the background",
+      default: true,
     },
   });
 
@@ -885,6 +905,8 @@ const plugin = async (bb: BbPluginApi) => {
         osNotificationPermissionFixSteps: notifyInfo.permissionFixSteps,
         osNotificationCanOpenSettings: notifyInfo.canOpenOsSettings,
         aiLanguage: normalizeAiLanguage(s.aiLanguage),
+        autoUpdate: s.autoUpdate !== false,
+        pluginVersion: autoUpdater.currentVersion,
         syncing,
         inboxTotal: totals.inbox,
         unreadTotal: totals.unread,
@@ -946,6 +968,26 @@ const plugin = async (bb: BbPluginApi) => {
         `OS notifications ${enabled ? "enabled" : "disabled"}`,
       );
       publishChanged("sync");
+      return { enabled };
+    },
+
+    async config_set_auto_update({ enabled }) {
+      await settings.experimental_set({ autoUpdate: enabled });
+      activityLog.push(
+        "info",
+        "system",
+        `Auto-update ${enabled ? "enabled" : "disabled"}`,
+      );
+      publishChanged("sync");
+      if (enabled) {
+        void autoUpdater
+          .maybeCheckAndUpdate({
+            enabled: true,
+            busy: syncing,
+            logger: autoUpdateLogger,
+          })
+          .catch(() => {});
+      }
       return { enabled };
     },
 
@@ -2421,6 +2463,14 @@ const plugin = async (bb: BbPluginApi) => {
   bb.background.schedule("gmail-sync", "* * * * *", async () => {
     await wakeDueSnoozed();
     await runSyncAll(undefined, true, true);
+    const s = await settings.get();
+    void autoUpdater
+      .maybeCheckAndUpdate({
+        enabled: s.autoUpdate !== false,
+        busy: syncing,
+        logger: autoUpdateLogger,
+      })
+      .catch(() => {});
   });
 
   registerEmailCli(bb, {
