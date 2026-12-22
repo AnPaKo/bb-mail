@@ -214,6 +214,82 @@ const plugin = async (bb: BbPluginApi) => {
   const folderSyncCooldown = new Map<string, number>();
   const threadFetchCooldown = new Map<string, number>();
 
+  const sniffInlinePreviewMime = (
+    buf: Buffer,
+    filename: string,
+    storedMime?: string,
+  ): { contentType: string; isPdf: boolean } | null => {
+    const raster = sniffRasterImageMime(buf);
+    if (raster && SAFE_INLINE_IMAGE_MIMES.has(raster)) {
+      return { contentType: raster, isPdf: false };
+    }
+    // PDF magic header (%PDF- within first 1024 bytes per PDF spec)
+    const headAscii = buf.subarray(0, Math.min(buf.length, 1024)).toString("latin1");
+    if (headAscii.includes("%PDF-")) {
+      return { contentType: "application/pdf", isPdf: true };
+    }
+    // Safe media by magic bytes
+    if (
+      buf.length >= 12 &&
+      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buf.subarray(8, 12).toString("ascii") === "WAVE"
+    ) {
+      return { contentType: "audio/wav", isPdf: false };
+    }
+    if (buf.length >= 4 && buf.subarray(0, 4).toString("ascii") === "OggS") {
+      return { contentType: "audio/ogg", isPdf: false };
+    }
+    if (
+      buf.length >= 3 &&
+      (buf.subarray(0, 3).toString("ascii") === "ID3" ||
+        (buf[0] === 0xff && ((buf[1] ?? 0) & 0xe0) === 0xe0)) &&
+      /\.mp3$/i.test(filename)
+    ) {
+      return { contentType: "audio/mpeg", isPdf: false };
+    }
+    if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
+      if (/\.(m4a|mp4a|aac)$/i.test(filename) || storedMime?.startsWith("audio/")) {
+        return { contentType: "audio/mp4", isPdf: false };
+      }
+      return { contentType: "video/mp4", isPdf: false };
+    }
+    if (
+      buf.length >= 4 &&
+      buf[0] === 0x1a &&
+      buf[1] === 0x45 &&
+      buf[2] === 0xdf &&
+      buf[3] === 0xa3
+    ) {
+      return {
+        contentType: storedMime?.startsWith("audio/") ? "audio/webm" : "video/webm",
+        isPdf: false,
+      };
+    }
+    // Plain text / code / JSON / CSV / Markdown / XML / ICS / EML (always served as text/plain, never text/html)
+    const lowerMime = (storedMime ?? "").toLowerCase();
+    const isTextLike =
+      /\.(txt|md|markdown|json|csv|tsv|log|xml|ya?ml|toml|ini|conf|cfg|js|mjs|cjs|ts|tsx|jsx|py|go|rs|java|c|cpp|h|hpp|cs|rb|php|sh|bash|zsh|ps1|sql|css|html?|svg|ics|vcf|eml|diff|patch)$/i.test(
+        filename,
+      ) ||
+      lowerMime.startsWith("text/") ||
+      lowerMime === "application/json" ||
+      lowerMime === "application/xml";
+    if (isTextLike) {
+      const sample = buf.subarray(0, Math.min(buf.length, 4096));
+      let hasNul = false;
+      for (let i = 0; i < sample.length; i += 1) {
+        if (sample[i] === 0) {
+          hasNul = true;
+          break;
+        }
+      }
+      if (!hasNul) {
+        return { contentType: "text/plain; charset=utf-8", isPdf: false };
+      }
+    }
+    return null;
+  };
+
   const sniffRasterImageMime = (buf: Buffer): string | null => {
     if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
       return "image/png";
@@ -824,15 +900,18 @@ const plugin = async (bb: BbPluginApi) => {
             matchedAtt?.attachmentId || attachmentId,
           );
         }
-        // Determine inline raster Content-Type from actual magic bytes (never trust query-string MIME,
-        // and fixes Gmail inline cid: images whose MIME part lacks a filename extension)
-        const sniffedMime = sniffRasterImageMime(bytes);
-        const allowInline = Boolean(
-          inline && sniffedMime && SAFE_INLINE_IMAGE_MIMES.has(sniffedMime),
-        );
-        const safeContentType = allowInline
-          ? sniffedMime!
+        // Determine inline Content-Type from actual magic bytes (never trust query-string MIME).
+        // Supports raster images, PDFs (%PDF-), safe audio/video, and plain text (always text/plain).
+        const inlineMatch = inline
+          ? sniffInlinePreviewMime(bytes, filename, matchedAtt?.mimeType)
+          : null;
+        const allowInline = Boolean(inlineMatch);
+        const safeContentType = inlineMatch
+          ? inlineMatch.contentType
           : "application/octet-stream";
+        const csp = inlineMatch?.isPdf
+          ? "default-src 'none'; object-src 'self'; frame-ancestors 'self'"
+          : "default-src 'none'; script-src 'none'; style-src 'none'; sandbox";
 
         return new Response(new Uint8Array(bytes), {
           status: 200,
@@ -842,8 +921,7 @@ const plugin = async (bb: BbPluginApi) => {
               ? `inline; filename*=UTF-8''${encodeURIComponent(filename)}`
               : `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`,
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy":
-              "default-src 'none'; script-src 'none'; style-src 'none'; sandbox",
+            "Content-Security-Policy": csp,
             "Cache-Control": allowInline ? "private, max-age=3600" : "no-store",
           },
         });

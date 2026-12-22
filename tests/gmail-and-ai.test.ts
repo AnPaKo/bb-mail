@@ -15,6 +15,7 @@ import {
 } from "../src/gmail.js";
 import {
   buildReplyComposerContent,
+  classifyAttachmentPreview,
   decodeHtmlEntities,
   extractGreetingName,
   formatShortDate,
@@ -38,6 +39,17 @@ describe("gmailResourceToRow & ai-helper", () => {
     expect(isTokenRevokedError("Gmail token refresh failed (acc1): invalid_grant")).toBe(true);
     expect(isTokenRevokedError("HTTP 503 Service Unavailable")).toBe(false);
     expect(isTokenRevokedError(null)).toBe(false);
+  });
+
+  it("classifies attachment preview types accurately", () => {
+    expect(classifyAttachmentPreview({ filename: "invoice.pdf", mimeType: "application/pdf" })).toBe("pdf");
+    expect(classifyAttachmentPreview({ filename: "scan.PDF", mimeType: "application/octet-stream" })).toBe("pdf");
+    expect(classifyAttachmentPreview({ filename: "photo.webp", mimeType: "image/webp" })).toBe("image");
+    expect(classifyAttachmentPreview({ filename: "config.json", mimeType: "application/json" })).toBe("text");
+    expect(classifyAttachmentPreview({ filename: "report.csv", mimeType: "text/csv" })).toBe("text");
+    expect(classifyAttachmentPreview({ filename: "voice.m4a", mimeType: "audio/mp4" })).toBe("audio");
+    expect(classifyAttachmentPreview({ filename: "clip.mp4", mimeType: "video/mp4" })).toBe("video");
+    expect(classifyAttachmentPreview({ filename: "archive.zip", mimeType: "application/zip" })).toBe("other");
   });
 
   it("extracts Reply-To, SPAM flag, and never inlines SVG cid images", () => {

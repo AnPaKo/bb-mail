@@ -158,6 +158,57 @@ export const isImageAttachment = (att: {
   return /\.(png|jpe?g|gif|webp|bmp|ico|avif|heic|heif)$/i.test(att.filename);
 };
 
+export type AttachmentPreviewKind =
+  | "image"
+  | "pdf"
+  | "text"
+  | "audio"
+  | "video"
+  | "other";
+
+export const classifyAttachmentPreview = (att: {
+  mimeType: string;
+  filename: string;
+}): AttachmentPreviewKind => {
+  if (isImageAttachment(att)) return "image";
+  const mime = (att.mimeType || "").toLowerCase();
+  const name = att.filename || "";
+  if (mime === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
+  if (
+    mime.startsWith("audio/") ||
+    /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(name)
+  ) {
+    return "audio";
+  }
+  if (
+    mime.startsWith("video/") ||
+    /\.(mp4|webm|mov|m4v|ogv)$/i.test(name)
+  ) {
+    return "video";
+  }
+  if (
+    mime.startsWith("text/") ||
+    mime === "application/json" ||
+    mime === "application/xml" ||
+    mime === "application/javascript" ||
+    /\.(txt|md|markdown|json|csv|tsv|log|xml|ya?ml|toml|ini|conf|cfg|js|mjs|cjs|ts|tsx|jsx|py|go|rs|java|c|cpp|h|hpp|cs|rb|php|sh|bash|zsh|ps1|sql|css|html?|svg|ics|vcf|eml|diff|patch)$/i.test(
+      name,
+    )
+  ) {
+    return "text";
+  }
+  return "other";
+};
+
+export interface AttachmentPreviewTarget {
+  filename: string;
+  mimeType: string;
+  size: number;
+  inlineUrl?: string;
+  downloadUrl?: string;
+  contentBase64?: string;
+}
+
 export const buildAttachmentUrl = (
   messageId: string,
   att: { attachmentId: string; filename: string; mimeType: string },

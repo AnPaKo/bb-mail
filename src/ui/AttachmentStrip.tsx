@@ -1,11 +1,17 @@
 import { Icon } from "@/components/ui/icon";
 import type { LightboxImage } from "../ImageLightbox.js";
-import { formatSize, isImageAttachment, type LocalAttachment } from "./format.js";
+import {
+  formatSize,
+  isImageAttachment,
+  type AttachmentPreviewTarget,
+  type LocalAttachment,
+} from "./format.js";
 
 interface AttachmentStripProps {
   attachments: LocalAttachment[];
   onRemove: (index: number) => void;
   onPreviewImages?: (images: LightboxImage[], index: number) => void;
+  onPreviewAttachment?: (target: AttachmentPreviewTarget) => void;
   compact?: boolean;
 }
 
@@ -16,6 +22,7 @@ export const AttachmentStrip = ({
   attachments,
   onRemove,
   onPreviewImages,
+  onPreviewAttachment,
   compact = false,
 }: AttachmentStripProps) => {
   if (attachments.length === 0) return null;
@@ -79,7 +86,19 @@ export const AttachmentStrip = ({
                 </span>
               </button>
             ) : (
-              <div className="flex min-w-0 items-center gap-2 pl-1">
+              <button
+                type="button"
+                onClick={() =>
+                  onPreviewAttachment?.({
+                    filename: att.filename,
+                    mimeType: att.mimeType,
+                    size: att.size,
+                    contentBase64: att.contentBase64,
+                  })
+                }
+                title={`Preview ${att.filename}`}
+                className="flex min-w-0 items-center gap-2 pl-1 text-left"
+              >
                 <Icon
                   name="Paperclip"
                   className="size-4 shrink-0 text-muted-foreground"
@@ -89,10 +108,10 @@ export const AttachmentStrip = ({
                     {att.filename}
                   </span>
                   <span className="block text-[11px] text-muted-foreground">
-                    {formatSize(att.size)}
+                    {formatSize(att.size)} · Tap to view
                   </span>
                 </span>
-              </div>
+              </button>
             )}
             <button
               type="button"

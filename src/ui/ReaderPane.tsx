@@ -18,6 +18,7 @@ import type { LightboxImage } from "../ImageLightbox.js";
 import type { MessageDetail } from "../rpc-contract.js";
 import {
   buildAttachmentUrl,
+  classifyAttachmentPreview,
   decodeHtmlEntities,
   formatFullDate,
   formatShortDate,
@@ -25,6 +26,7 @@ import {
   isImageAttachment,
   isMacPlatform,
   splitOtherRecipients,
+  type AttachmentPreviewTarget,
   type LocalAttachment,
   type MatchType,
   type TabKey,
@@ -101,6 +103,7 @@ interface ReaderPaneProps {
   onTogglePlainOnly: () => void;
   onOpenRaw: (messageId: string) => void;
   onOpenLightbox: (images: LightboxImage[], index: number) => void;
+  onPreviewAttachment: (target: AttachmentPreviewTarget) => void;
   onSetExpandedThreadIds: (
     updater:
       | Record<string, boolean>
@@ -158,6 +161,7 @@ export const ReaderPane = ({
   onTogglePlainOnly,
   onOpenRaw,
   onOpenLightbox,
+  onPreviewAttachment,
   onSetExpandedThreadIds,
   onChangeReplyTo,
   onChangeReplyCc,
@@ -563,22 +567,62 @@ export const ReaderPane = ({
                     </div>
                   );
                 }
+                const inlineUrl = buildAttachmentUrl(detail.id, att, true);
+                const previewKind = classifyAttachmentPreview(att);
                 return (
-                  <a
+                  <div
                     key={att.attachmentId}
-                    href={downloadUrl}
-                    download={att.filename}
-                    title="Download file"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-xs hover:bg-muted"
+                    className="inline-flex items-center overflow-hidden rounded-md border border-border bg-background text-xs"
                   >
-                    <Icon name="Paperclip" className="size-3" />
-                    <span className="max-w-[200px] truncate">
-                      {att.filename}
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">
-                      {formatSize(att.size)}
-                    </span>
-                  </a>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPreviewAttachment({
+                          filename: att.filename,
+                          mimeType: att.mimeType,
+                          size: att.size,
+                          inlineUrl,
+                          downloadUrl,
+                        })
+                      }
+                      title={`Preview ${att.filename}`}
+                      className="inline-flex items-center gap-1.5 px-2 py-1 hover:bg-muted"
+                    >
+                      {previewKind === "pdf" ? (
+                        <span className="rounded bg-rose-500/15 px-1 py-0.5 font-mono text-[9px] font-semibold uppercase leading-none text-rose-600 dark:text-rose-400">
+                          PDF
+                        </span>
+                      ) : (
+                        <Icon name="Paperclip" className="size-3 shrink-0" />
+                      )}
+                      <span className="max-w-[200px] truncate">
+                        {att.filename}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        {formatSize(att.size)}
+                      </span>
+                    </button>
+                    <a
+                      href={downloadUrl}
+                      download={att.filename}
+                      title="Download file"
+                      aria-label={`Download ${att.filename}`}
+                      className="flex items-center self-stretch border-l border-border px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="h-3.5 w-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                    </a>
+                  </div>
                 );
               })}
             </div>
@@ -803,19 +847,59 @@ export const ReaderPane = ({
                             </div>
                           );
                         }
+                        const inlineUrl = buildAttachmentUrl(tm.id, att, true);
+                        const previewKind = classifyAttachmentPreview(att);
                         return (
-                          <a
+                          <div
                             key={att.attachmentId}
-                            href={downloadUrl}
-                            download={att.filename}
-                            title="Download file"
-                            className="inline-flex items-center gap-1 rounded border border-border bg-background px-2 py-0.5 text-xs hover:bg-muted"
+                            className="inline-flex items-center overflow-hidden rounded border border-border bg-background text-xs"
                           >
-                            <Icon name="Paperclip" className="size-3" />
-                            <span className="max-w-[180px] truncate">
-                              {att.filename}
-                            </span>
-                          </a>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onPreviewAttachment({
+                                  filename: att.filename,
+                                  mimeType: att.mimeType,
+                                  size: att.size,
+                                  inlineUrl,
+                                  downloadUrl,
+                                })
+                              }
+                              title={`Preview ${att.filename}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 hover:bg-muted"
+                            >
+                              {previewKind === "pdf" ? (
+                                <span className="rounded bg-rose-500/15 px-1 py-0.5 font-mono text-[9px] font-semibold uppercase leading-none text-rose-600 dark:text-rose-400">
+                                  PDF
+                                </span>
+                              ) : (
+                                <Icon name="Paperclip" className="size-3 shrink-0" />
+                              )}
+                              <span className="max-w-[180px] truncate">
+                                {att.filename}
+                              </span>
+                            </button>
+                            <a
+                              href={downloadUrl}
+                              download={att.filename}
+                              title="Download file"
+                              aria-label={`Download ${att.filename}`}
+                              className="flex items-center self-stretch border-l border-border px-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                className="h-3 w-3"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                aria-hidden="true"
+                              >
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                              </svg>
+                            </a>
+                          </div>
                         );
                       })}
                     </div>
@@ -1583,6 +1667,7 @@ export const ReaderPane = ({
                   attachments={replyAttachments}
                   onRemove={onRemoveReplyAttachment}
                   onPreviewImages={onOpenLightbox}
+                  onPreviewAttachment={onPreviewAttachment}
                 />
               </div>
               <div className="mt-2 flex items-center justify-between gap-2">
@@ -1856,6 +1941,7 @@ export const ReaderPane = ({
               compact
               onRemove={onRemoveReplyAttachment}
               onPreviewImages={onOpenLightbox}
+              onPreviewAttachment={onPreviewAttachment}
             />
             <div
               onMouseDown={(e) => {

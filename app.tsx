@@ -36,6 +36,7 @@ import { DEFAULT_AI_LANGUAGE, getAiLanguageOption } from "./src/ai-languages.js"
 import { ActivityLogBar } from "./src/ActivityLogBar.js";
 import { ImageLightbox, type LightboxImage } from "./src/ImageLightbox.js";
 import { AccountsView } from "./src/ui/AccountsView.js";
+import { AttachmentPreviewDialog } from "./src/ui/AttachmentPreviewDialog.js";
 import {
   ComposePane,
   type ComposeInitialState,
@@ -53,6 +54,7 @@ import {
   readFilesAsAttachments,
   stripHtmlPreview,
   type FolderTab,
+  type AttachmentPreviewTarget,
   type LocalAttachment,
   type MatchType,
   type PendingSendPayload,
@@ -507,6 +509,8 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
     raw: string;
     size: number;
   } | null>(null);
+  const [previewAttachment, setPreviewAttachment] =
+    useState<AttachmentPreviewTarget | null>(null);
   const [rawLoading, setRawLoading] = useState(false);
   const [rawWrap, setRawWrap] = useState(true);
   const [rawCopied, setRawCopied] = useState(false);
@@ -2460,6 +2464,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
         gmailConfirmModal ||
         snoozeDropIds ||
         rawModal ||
+        previewAttachment ||
         confirmDialog ||
         navDrawerOpen
       ) {
@@ -2506,6 +2511,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
     gmailConfirmModal,
     snoozeDropIds,
     rawModal,
+    previewAttachment,
     confirmDialog,
     navDrawerOpen,
     mobileSearchOpen,
@@ -2569,6 +2575,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
         replyOpen ||
         lightbox ||
         rawModal ||
+        previewAttachment ||
         snoozeDropIds ||
         gmailConfirmModal ||
         confirmDialog ||
@@ -2668,6 +2675,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
     replyOpen,
     lightbox,
     rawModal,
+    previewAttachment,
     snoozeDropIds,
     gmailConfirmModal,
     confirmDialog,
@@ -3391,6 +3399,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
         queueSendWithUndo(payload);
       }}
       onOpenLightbox={(images, index) => setLightbox({ images, index })}
+      onPreviewAttachment={setPreviewAttachment}
       onError={(msg) => showToast({ text: msg, error: true })}
     />
   ) : null;
@@ -4546,6 +4555,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
                     onOpenLightbox={(images, index) =>
                       setLightbox({ images, index })
                     }
+                    onPreviewAttachment={setPreviewAttachment}
                     onSetExpandedThreadIds={setExpandedThreadIds}
                     onChangeReplyTo={setReplyTo}
                     onChangeReplyCc={setReplyCc}
@@ -4842,6 +4852,11 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
         onCopy={() => void handleCopyRaw()}
         onDownload={handleDownloadRaw}
         onClose={() => setRawModal(null)}
+      />
+
+      <AttachmentPreviewDialog
+        target={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
       />
 
       <ConfirmActionDialog

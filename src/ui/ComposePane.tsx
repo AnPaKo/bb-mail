@@ -19,6 +19,7 @@ import { AttachmentStrip } from "./AttachmentStrip.js";
 import {
   isMacPlatform,
   readFilesAsAttachments,
+  type AttachmentPreviewTarget,
   type LocalAttachment,
   type PendingSendPayload,
 } from "./format.js";
@@ -63,6 +64,7 @@ interface ComposePaneProps {
   onConfirmDiscard: (onConfirmed: () => void) => void;
   onQueueSend: (payload: Omit<PendingSendPayload, "id" | "secondsLeft">) => void;
   onOpenLightbox?: (images: LightboxImage[], index: number) => void;
+  onPreviewAttachment?: (target: AttachmentPreviewTarget) => void;
   onError: (msg: string) => void;
 }
 
@@ -79,6 +81,7 @@ export const ComposePane = forwardRef<ComposePaneHandle, ComposePaneProps>(
       onConfirmDiscard,
       onQueueSend,
       onOpenLightbox,
+      onPreviewAttachment,
       onError,
     },
     ref,
@@ -534,6 +537,7 @@ export const ComposePane = forwardRef<ComposePaneHandle, ComposePaneProps>(
                 setAttachments((p) => p.filter((_, i) => i !== idx))
               }
               onPreviewImages={onOpenLightbox}
+              onPreviewAttachment={onPreviewAttachment}
             />
 
             <div
@@ -727,6 +731,7 @@ export const ComposePane = forwardRef<ComposePaneHandle, ComposePaneProps>(
               setAttachments((p) => p.filter((_, i) => i !== idx))
             }
             onPreviewImages={onOpenLightbox}
+            onPreviewAttachment={onPreviewAttachment}
           />
 
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
