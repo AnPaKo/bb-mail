@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,7 +21,7 @@ interface AttachmentPreviewDialogProps {
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4.0;
-const ZOOM_STEP = 1.18;
+const ZOOM_STEP = 1.2;
 const MAX_TEXT_PREVIEW_BYTES = 1_500_000;
 
 const clampZoom = (v: number): number =>
@@ -47,82 +46,6 @@ const base64ToBlob = (b64: string, mimeType: string): Blob => {
 const base64ToUtf8 = (b64: string): string =>
   new TextDecoder("utf-8", { fatal: false }).decode(base64ToBytes(b64));
 
-interface PdfPageCanvasProps {
-  pdf: PDFDocumentProxy;
-  pageNumber: number;
-  scale: number;
-}
-
-const PdfPageCanvas = ({ pdf, pageNumber, scale }: PdfPageCanvasProps) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    let renderTask: { cancel: () => void; promise: Promise<void> } | null = null;
-
-    // Debounce HiDPI re-rasterization slightly during rapid wheel/keyboard zoom
-    const timer = window.setTimeout(() => {
-      void pdf
-        .getPage(pageNumber)
-        .then((page: PDFPageProxy) => {
-          if (cancelled) return;
-          const viewport = page.getViewport({ scale });
-          setDims({ w: Math.ceil(viewport.width), h: Math.ceil(viewport.height) });
-          const canvas = canvasRef.current;
-          if (!canvas) return;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return;
-
-          const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-          canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
-          canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
-          canvas.style.width = `${Math.ceil(viewport.width)}px`;
-          canvas.style.height = `${Math.ceil(viewport.height)}px`;
-
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          renderTask = page.render({
-            canvasContext: ctx,
-            canvas,
-            viewport,
-          });
-          return renderTask.promise.catch(() => {
-            // Cancelled render on zoom change — expected
-          });
-        })
-        .catch(() => {
-          // Ignore page load errors when document is destroyed
-        });
-    }, 40);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      try {
-        renderTask?.cancel();
-      } catch {
-        // ignore
-      }
-    };
-  }, [pdf, pageNumber, scale]);
-
-  return (
-    <div className="relative mx-auto flex flex-col items-center">
-      <div
-        className="overflow-hidden rounded-sm bg-white shadow-md ring-1 ring-black/15"
-        style={dims ? { width: dims.w, height: dims.h } : undefined}
-      >
-        <canvas ref={canvasRef} className="block" />
-      </div>
-      {pdf.numPages > 1 && (
-        <span className="mt-1.5 text-[11px] tabular-nums text-muted-foreground">
-          Page {pageNumber} / {pdf.numPages}
-        </span>
-      )}
-    </div>
-  );
-};
-
 export const AttachmentPreviewDialog = ({
   target,
   onClose,
@@ -136,24 +59,18 @@ export const AttachmentPreviewDialog = ({
   const [textTruncated, setTextTruncated] = useState(false);
   const [wrap, setWrap] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [frameLoaded, setFrameLoaded] = useState(false);
 
-  // PDF.js state
-  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
-  const [pdfLoading, setPdfLoading] = useState(false);
-  const [pdfFallbackIframe, setPdfFallbackIframe] = useState(false);
-  const [pdfBaseWidth, setPdfBaseWidth] = useState<number>(612);
-  const [fitScale, setFitScale] = useState<number>(1.25);
-
-  // Shared zoom state for PDF and Text views (1.0 = 100%)
-  const [zoom, setZoom] = useState<number>(1.0);
+  // Zoom state: for PDF null = FitH, number = explicit %; for text 1.0 = 100%
+  const [pdfZoom, setPdfZoom] = useState<number | null>(null);
+  const [textZoom, setTextZoom] = useState<number>(1.0);
   const [localObjectUrl, setLocalObjectUrl] = useState<string | null>(null);
 
   const kind = useMemo(
     () => (target ? classifyAttachmentPreview(target) : "other"),
     [target],
   );
-  const supportsZoom =
-    (kind === "pdf" && !pdfFallbackIframe) || kind === "text";
+  const supportsZoom = kind === "pdf" || kind === "text";
 
   // Build temporary Blob URL when previewing a local draft/compose attachment (base64)
   useEffect(() => {
@@ -183,121 +100,43 @@ export const AttachmentPreviewDialog = ({
   const effectiveInlineUrl = target?.inlineUrl || localObjectUrl || undefined;
   const effectiveDownloadUrl = target?.downloadUrl || localObjectUrl || undefined;
 
-  const computeFitPdfScale = useCallback((pageWidthPts: number): number => {
-    const containerW = scrollContainerRef.current?.clientWidth ?? window.innerWidth * 0.92;
-    const usableW = Math.max(280, containerW - 48);
-    // Fit nicely up to 1.8x so wide monitors render big, sharp documents right away
-    return clampZoom(Math.min(1.85, usableW / Math.max(200, pageWidthPts)));
-  }, []);
+  const pdfIframeSrc = useMemo(() => {
+    if (!effectiveInlineUrl || kind !== "pdf") return undefined;
+    if (pdfZoom === null) return `${effectiveInlineUrl}#view=FitH`;
+    return `${effectiveInlineUrl}#zoom=${Math.round(pdfZoom * 100)}`;
+  }, [effectiveInlineUrl, kind, pdfZoom]);
 
   const handleZoomIn = useCallback(() => {
-    setZoom((z) => clampZoom(z * ZOOM_STEP));
-  }, []);
+    if (kind === "pdf") {
+      setPdfZoom((z) => clampZoom((z ?? 1.0) * ZOOM_STEP));
+    } else if (kind === "text") {
+      setTextZoom((z) => clampZoom(z * ZOOM_STEP));
+    }
+  }, [kind]);
 
   const handleZoomOut = useCallback(() => {
-    setZoom((z) => clampZoom(z / ZOOM_STEP));
-  }, []);
+    if (kind === "pdf") {
+      setPdfZoom((z) => clampZoom((z ?? 1.0) / ZOOM_STEP));
+    } else if (kind === "text") {
+      setTextZoom((z) => clampZoom(z / ZOOM_STEP));
+    }
+  }, [kind]);
 
   const handleZoomReset = useCallback(() => {
     if (kind === "pdf") {
-      const next = computeFitPdfScale(pdfBaseWidth);
-      setFitScale(next);
-      setZoom(next);
-    } else {
-      setZoom(1.0);
+      setPdfZoom(null);
+    } else if (kind === "text") {
+      setTextZoom(1.0);
     }
-  }, [kind, computeFitPdfScale, pdfBaseWidth]);
+  }, [kind]);
 
-  // Reset state when switching target
+  // Reset state when switching files
   useEffect(() => {
+    setFrameLoaded(false);
     setCopied(false);
-    setZoom(1.0);
-    setPdfFallbackIframe(false);
+    setPdfZoom(null);
+    setTextZoom(1.0);
   }, [target]);
-
-  // Load PDF document via lazy-loaded pdfjs-dist (with inline worker — zero external URLs)
-  useEffect(() => {
-    if (!target || kind !== "pdf") {
-      setPdfDoc(null);
-      setPdfLoading(false);
-      setPdfFallbackIframe(false);
-      return;
-    }
-
-    let cancelled = false;
-    let activeTask: { destroy: () => Promise<void> } | null = null;
-    const controller = new AbortController();
-
-    setPdfLoading(true);
-    setPdfDoc(null);
-    setPdfFallbackIframe(false);
-
-    void (async () => {
-      try {
-        let dataBytes: Uint8Array;
-        if (target.contentBase64) {
-          dataBytes = base64ToBytes(target.contentBase64);
-        } else if (target.inlineUrl) {
-          const res = await fetch(target.inlineUrl, {
-            credentials: "same-origin",
-            signal: controller.signal,
-          });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          dataBytes = new Uint8Array(await res.arrayBuffer());
-        } else {
-          throw new Error("Missing PDF source");
-        }
-
-        const [pdfjs, workerMod] = await Promise.all([
-          import("pdfjs-dist"),
-          import("pdfjs-dist/build/pdf.worker.mjs"),
-        ]);
-        const g = globalThis as unknown as { pdfjsWorker?: unknown };
-        if (!g.pdfjsWorker) {
-          g.pdfjsWorker = workerMod;
-        }
-
-        const loadingTask = pdfjs.getDocument({
-          data: dataBytes,
-          useWorkerFetch: false,
-        });
-        activeTask = loadingTask;
-        const doc = await loadingTask.promise;
-        if (cancelled) {
-          void loadingTask.destroy();
-          return;
-        }
-
-        const firstPage = await doc.getPage(1);
-        const baseViewport = firstPage.getViewport({ scale: 1 });
-        if (cancelled) {
-          void loadingTask.destroy();
-          return;
-        }
-        setPdfBaseWidth(baseViewport.width);
-        const initialFit = computeFitPdfScale(baseViewport.width);
-        setFitScale(initialFit);
-        setZoom(initialFit);
-        setPdfDoc(doc);
-        setPdfLoading(false);
-      } catch (err) {
-        if (cancelled || (err as { name?: string })?.name === "AbortError") {
-          return;
-        }
-        // Fallback cleanly to native browser PDF iframe if PDF.js fails on an exotic file
-        setPdfFallbackIframe(true);
-        setPdfLoading(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      controller.abort();
-      if (activeTask) {
-        void activeTask.destroy().catch(() => {});
-      }
-    };
-  }, [target, kind, computeFitPdfScale]);
 
   // Fetch or decode text-like attachments
   useEffect(() => {
@@ -415,19 +254,19 @@ export const AttachmentPreviewDialog = ({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [target, onClose, supportsZoom, handleZoomIn, handleZoomOut, handleZoomReset]);
 
-  // Mouse wheel zoom (Ctrl/Cmd + Wheel, or trackpad pinch; non-passive so browser page zoom doesn't hijack)
+  // Mouse wheel zoom on Text/Code (Ctrl/Cmd + Wheel or trackpad pinch; PDF iframe handles Ctrl+Wheel natively)
   useEffect(() => {
     const el = scrollContainerRef.current;
-    if (!target || !supportsZoom || !el) return;
+    if (!target || kind !== "text" || !el) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      setZoom((z) => clampZoom(z * factor));
+      setTextZoom((z) => clampZoom(z * factor));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [target, supportsZoom]);
+  }, [target, kind]);
 
   const handleCopyText = async () => {
     if (!textContent) return;
@@ -451,7 +290,11 @@ export const AttachmentPreviewDialog = ({
             ? "VIDEO"
             : "FILE";
 
-  const zoomPercent = Math.round(zoom * 100);
+  const activeZoom = kind === "pdf" ? (pdfZoom ?? 1.0) : textZoom;
+  const zoomLabel =
+    kind === "pdf" && pdfZoom === null
+      ? "Fit"
+      : `${Math.round(activeZoom * 100)}%`;
 
   return (
     <Dialog open={Boolean(target)} onOpenChange={(open) => !open && onClose()}>
@@ -476,12 +319,6 @@ export const AttachmentPreviewDialog = ({
                 <span className="shrink-0 text-[11px] font-normal text-muted-foreground">
                   ({formatSize(target.size)})
                 </span>
-                {kind === "pdf" && pdfDoc && (
-                  <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-muted-foreground sm:inline">
-                    {pdfDoc.numPages}{" "}
-                    {pdfDoc.numPages === 1 ? "page" : "pages"}
-                  </span>
-                )}
               </div>
               <DialogDescription className="sr-only">
                 Attachment preview for {target.filename}
@@ -496,7 +333,7 @@ export const AttachmentPreviewDialog = ({
                     <button
                       type="button"
                       onClick={handleZoomOut}
-                      disabled={zoom <= MIN_ZOOM}
+                      disabled={activeZoom <= MIN_ZOOM}
                       aria-label="Zoom out"
                       title="Zoom out (-)"
                       className="flex h-7 w-7 items-center justify-center text-sm font-medium text-foreground hover:bg-muted disabled:opacity-40"
@@ -506,19 +343,15 @@ export const AttachmentPreviewDialog = ({
                     <button
                       type="button"
                       onClick={handleZoomReset}
-                      title={
-                        kind === "pdf"
-                          ? `Reset to fit (${Math.round(fitScale * 100)}%) — press 0`
-                          : "Reset to 100% — press 0"
-                      }
-                      className="h-7 min-w-[48px] border-x border-border px-1.5 text-center font-mono text-[11px] tabular-nums text-foreground hover:bg-muted"
+                      title="Reset zoom (0)"
+                      className="h-7 min-w-[46px] border-x border-border px-1.5 text-center font-mono text-[11px] tabular-nums text-foreground hover:bg-muted"
                     >
-                      {zoomPercent}%
+                      {zoomLabel}
                     </button>
                     <button
                       type="button"
                       onClick={handleZoomIn}
-                      disabled={zoom >= MAX_ZOOM}
+                      disabled={activeZoom >= MAX_ZOOM}
                       aria-label="Zoom in"
                       title="Zoom in (+)"
                       className="flex h-7 w-7 items-center justify-center text-sm font-medium text-foreground hover:bg-muted disabled:opacity-40"
@@ -526,17 +359,6 @@ export const AttachmentPreviewDialog = ({
                       +
                     </button>
                   </div>
-                )}
-                {kind === "pdf" && !pdfFallbackIframe && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={handleZoomReset}
-                    title="Fit page width (0)"
-                    className="h-7 px-2 text-xs"
-                  >
-                    Fit
-                  </Button>
                 )}
                 {kind === "text" && textContent !== null && (
                   <>
@@ -595,39 +417,24 @@ export const AttachmentPreviewDialog = ({
 
             <div
               ref={scrollContainerRef}
-              className="relative min-h-0 flex-1 overflow-auto bg-muted/25"
+              className="relative min-h-0 flex-1 overflow-auto bg-background"
             >
-              {kind === "pdf" && !pdfFallbackIframe && (
-                <div className="min-h-full w-full p-3 sm:p-5">
-                  {pdfLoading ? (
-                    <div className="flex h-[70vh] flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+              {kind === "pdf" && pdfIframeSrc && (
+                <>
+                  {!frameLoaded && (
+                    <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/85 text-xs text-muted-foreground">
                       <span className="size-5 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
-                      <span>Rendering PDF…</span>
+                      <span>Loading PDF…</span>
                     </div>
-                  ) : pdfDoc ? (
-                    <div className="flex flex-col items-center gap-4">
-                      {Array.from(
-                        { length: pdfDoc.numPages },
-                        (_, idx) => idx + 1,
-                      ).map((pageNum) => (
-                        <PdfPageCanvas
-                          key={`${target.filename}-p${pageNum}`}
-                          pdf={pdfDoc}
-                          pageNumber={pageNum}
-                          scale={zoom}
-                        />
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              )}
-
-              {kind === "pdf" && pdfFallbackIframe && effectiveInlineUrl && (
-                <iframe
-                  src={`${effectiveInlineUrl}#view=FitH`}
-                  title={target.filename}
-                  className="h-full w-full border-0 bg-white"
-                />
+                  )}
+                  <iframe
+                    key={pdfIframeSrc}
+                    src={pdfIframeSrc}
+                    title={target.filename}
+                    onLoad={() => setFrameLoaded(true)}
+                    className="h-full w-full border-0 bg-white"
+                  />
+                </>
               )}
 
               {kind === "text" && (
@@ -660,7 +467,7 @@ export const AttachmentPreviewDialog = ({
                       )}
                       <pre
                         style={{
-                          fontSize: `${Math.max(9, Math.round(13 * zoom))}px`,
+                          fontSize: `${Math.max(9, Math.round(13 * textZoom))}px`,
                           lineHeight: 1.55,
                         }}
                         className={cn(
