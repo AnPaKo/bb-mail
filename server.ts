@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { ActivityLogBuffer, EMAIL_LOG } from "./src/activity-log.js";
 import { EmailAiHelper } from "./src/ai-helper.js";
@@ -928,6 +931,53 @@ const plugin = async (bb: BbPluginApi) => {
       } catch (e) {
         bb.log.warn(`Attachment download failed (${acc.id}): ${String(e)}`);
         return c.text("Attachment download failed", 500);
+      }
+    },
+    { auth: "local" },
+  );
+
+  // Serve pdfjs-dist runtime & worker directly from node_modules so the frontend app.js
+  // bundle stays tiny (~415KB) while PDFs render on native DOM canvas (never trapping Esc/zoom).
+  const PDFJS_ALLOWED_FILES = new Set(["pdf.min.mjs", "pdf.worker.min.mjs"]);
+  const resolvePdfJsAsset = (filename: string): string | null => {
+    if (!PDFJS_ALLOWED_FILES.has(filename)) return null;
+    try {
+      const req = createRequire(import.meta.url);
+      const resolved = req.resolve(`pdfjs-dist/build/${filename}`);
+      if (existsSync(resolved)) return resolved;
+    } catch {
+      // fall through to relative lookup
+    }
+    let dir = dirname(fileURLToPath(import.meta.url));
+    for (let depth = 0; depth < 4; depth += 1) {
+      const candidate = join(dir, "node_modules", "pdfjs-dist", "build", filename);
+      if (existsSync(candidate)) return candidate;
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    return null;
+  };
+
+  bb.http.route(
+    "GET",
+    "/pdfjs/:file",
+    async (c) => {
+      const file = c.req.param("file") ?? "";
+      const filePath = resolvePdfJsAsset(file);
+      if (!filePath) return c.text("Not found", 404);
+      try {
+        const bytes = readFileSync(filePath);
+        return new Response(new Uint8Array(bytes), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/javascript; charset=utf-8",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, max-age=86400",
+          },
+        });
+      } catch {
+        return c.text("Failed to read pdfjs asset", 500);
       }
     },
     { auth: "local" },

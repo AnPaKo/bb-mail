@@ -4,6 +4,7 @@
   "project": ["src/**/*.{ts,tsx}", "lib/utils.ts"],
   "ignoreDependencies": [
     "react",
+    "pdfjs-dist",
     "@types/*",
     "@radix-ui/react-dialog",
     "@radix-ui/react-slot",

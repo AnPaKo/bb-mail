@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-email",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Fast, private AI email client for BB — one-click Ignore & Spam, thread summaries, guided replies, and instant OS alerts across Gmail & IMAP.",
   "author": "Anton Kochetkov (https://github.com/AnPaKo)",
   "license": "MIT",
@@ -63,6 +63,7 @@
     "imapflow": "^2.12.2",
     "mailparser": "^3.15.2",
     "nodemailer": "^10.6.3",
+    "pdfjs-dist": "^6.5.438",
     "photoswipe": "^5.4.4",
     "zod": "^4.6.5"
   },
