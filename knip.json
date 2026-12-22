@@ -3,6 +3,7 @@
   "entry": ["server.ts", "app.tsx", "tests/**/*.test.ts"],
   "project": ["src/**/*.{ts,tsx}", "lib/utils.ts"],
   "ignoreDependencies": [
+    "react",
     "@types/*",
     "@radix-ui/react-dialog",
     "@radix-ui/react-slot",
