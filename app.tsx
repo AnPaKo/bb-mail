@@ -105,6 +105,10 @@ import {
 } from "./src/ui/mobile-nav.js";
 import { useLayoutMode } from "./src/ui/use-layout-mode.js";
 
+const AUTO_ENTRY_SYNC_COOLDOWN_MS = 5_000;
+const AUTO_VISIBILITY_SYNC_COOLDOWN_MS = 30_000;
+let lastAutoEntrySyncAt = 0;
+
 const PENDING_OPEN_STORAGE_KEY = "bb-email-pending-open";
 let lastPendingConsumeTs = 0;
 let pendingConsumeInFlight: Promise<string | null> | null = null;
@@ -1162,6 +1166,33 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
         .catch(() => {});
     }
   }, [tab, selectedAccountId, rpc]);
+
+  // Automatically sync all mailboxes whenever the user opens BB Mail (or returns to the window)
+  const autoEntrySyncedRef = useRef(false);
+  useEffect(() => {
+    if (!stateLoaded || accounts.length === 0) return;
+    if (autoEntrySyncedRef.current) return;
+    autoEntrySyncedRef.current = true;
+    const now = Date.now();
+    if (syncing || now - lastAutoEntrySyncAt < AUTO_ENTRY_SYNC_COOLDOWN_MS) {
+      return;
+    }
+    lastAutoEntrySyncAt = now;
+    void rpc.call("sync_now", {}).catch(() => {});
+  }, [stateLoaded, accounts.length, syncing, rpc]);
+
+  useEffect(() => {
+    if (!stateLoaded || accounts.length === 0) return;
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastAutoEntrySyncAt < AUTO_VISIBILITY_SYNC_COOLDOWN_MS) return;
+      lastAutoEntrySyncAt = now;
+      void rpc.call("sync_now", {}).catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [stateLoaded, accounts.length, rpc]);
 
   // Clear bulk selection when search/unread filters change
   useEffect(() => {
