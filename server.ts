@@ -959,27 +959,38 @@ const plugin = async (bb: BbPluginApi) => {
     return null;
   };
 
+  const servePdfJsAsset = (filename: "pdf.min.mjs" | "pdf.worker.min.mjs") => {
+    const filePath = resolvePdfJsAsset(filename);
+    if (!filePath) {
+      bb.log.warn(`pdfjs asset not found: ${filename}`);
+      return new Response("Not found", { status: 404 });
+    }
+    try {
+      const bytes = readFileSync(filePath);
+      return new Response(new Uint8Array(bytes), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "private, max-age=86400",
+        },
+      });
+    } catch {
+      return new Response("Failed to read pdfjs asset", { status: 500 });
+    }
+  };
+
   bb.http.route(
     "GET",
-    "/pdfjs/:file",
-    async (c) => {
-      const file = c.req.param("file") ?? "";
-      const filePath = resolvePdfJsAsset(file);
-      if (!filePath) return c.text("Not found", 404);
-      try {
-        const bytes = readFileSync(filePath);
-        return new Response(new Uint8Array(bytes), {
-          status: 200,
-          headers: {
-            "Content-Type": "application/javascript; charset=utf-8",
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, max-age=86400",
-          },
-        });
-      } catch {
-        return c.text("Failed to read pdfjs asset", 500);
-      }
-    },
+    "/pdfjs-lib",
+    async () => servePdfJsAsset("pdf.min.mjs"),
+    { auth: "local" },
+  );
+
+  bb.http.route(
+    "GET",
+    "/pdfjs-worker",
+    async () => servePdfJsAsset("pdf.worker.min.mjs"),
     { auth: "local" },
   );
 

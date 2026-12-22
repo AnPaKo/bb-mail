@@ -51,8 +51,8 @@ interface PdfJsModule {
   };
 }
 
-const PDFJS_MODULE_URL = "/api/v1/plugins/email/http/pdfjs/pdf.min.mjs";
-const PDFJS_WORKER_URL = "/api/v1/plugins/email/http/pdfjs/pdf.worker.min.mjs";
+const PDFJS_MODULE_URL = "/api/v1/plugins/email/http/pdfjs-lib";
+const PDFJS_WORKER_URL = "/api/v1/plugins/email/http/pdfjs-worker";
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4.0;
