@@ -394,13 +394,19 @@ export const ReaderPane = ({
       {(() => {
         const otherTo = splitOtherRecipients(detail.toAddr, detail.accountEmail);
         const ccText = detail.ccAddr.trim();
+        const replyToText = detail.replyTo.trim();
+        const showReplyTo =
+          Boolean(replyToText) &&
+          replyToText.toLowerCase() !== detail.fromEmail.toLowerCase() &&
+          !replyToText.toLowerCase().includes(`<${detail.fromEmail.toLowerCase()}>`);
         const showFromEmail =
           Boolean(detail.fromEmail) &&
           detail.fromName.trim().toLowerCase() !==
             detail.fromEmail.trim().toLowerCase();
 
         if (isCompact) {
-          const hasExtraRecipients = otherTo.length > 0 || Boolean(ccText);
+          const hasExtraRecipients =
+            otherTo.length > 0 || Boolean(ccText) || showReplyTo;
           return (
             <div className="mt-2 space-y-1 text-xs text-muted-foreground">
               <div className="flex items-baseline justify-between gap-2">
@@ -431,13 +437,21 @@ export const ReaderPane = ({
               </div>
               {mobileDetailsOpen && (
                 <div className="mt-1.5 space-y-1 rounded-md border border-border bg-background/70 p-2.5 text-[11px] leading-relaxed">
-                  <div className="break-all">
+                  <div className="break-all select-text">
                     <strong className="font-medium text-foreground">From:</strong>{" "}
                     {detail.fromName
                       ? `${detail.fromName} <${detail.fromEmail}>`
                       : detail.fromEmail}
                   </div>
-                  <div className="break-all">
+                  {showReplyTo && (
+                    <div className="break-all select-text">
+                      <strong className="font-medium text-foreground">
+                        Reply-To:
+                      </strong>{" "}
+                      {replyToText}
+                    </div>
+                  )}
+                  <div className="break-all select-text">
                     <strong className="font-medium text-foreground">To:</strong>{" "}
                     {detail.accountEmail}
                     {otherTo.length > 0 ? `, ${otherTo.join(", ")}` : ""}
@@ -461,7 +475,7 @@ export const ReaderPane = ({
         return (
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="inline-flex min-w-0 items-center gap-1">
+              <span className="inline-flex min-w-0 select-text items-center gap-1">
                 <strong className="font-medium text-muted-foreground">From:</strong>
                 <span className="font-medium text-foreground">
                   {detail.fromName || detail.fromEmail}
@@ -470,6 +484,17 @@ export const ReaderPane = ({
                   <span className="truncate">&lt;{detail.fromEmail}&gt;</span>
                 )}
               </span>
+
+              {showReplyTo && (
+                <span className="inline-flex min-w-0 select-text items-center gap-1">
+                  <strong className="font-medium text-muted-foreground">
+                    Reply-To:
+                  </strong>
+                  <span className="font-medium text-foreground">
+                    {replyToText}
+                  </span>
+                </span>
+              )}
 
               <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
                 <strong className="font-medium text-muted-foreground">To:</strong>
