@@ -74,6 +74,81 @@ describe("rule-matcher", () => {
     );
     expect(normalizeSubjectPattern("Hi")).toBeNull();
 
+    // Universal structural "<Class Prefix>: <Variable Instance>" extraction across any service/language
+    expect(
+      normalizeSubjectPattern(
+        "Canceled event: Weekly SMM Sync @ Wed Dec 30, 2026 21:00 - 21:30 (GMT+7) (user@example.com)",
+      ),
+    ).toBe("Canceled event");
+    expect(
+      normalizeSubjectPattern(
+        "Canceled event with note: Standup @ Thu Dec 31, 2026 10:00 - 10:30 (UTC)",
+      ),
+    ).toBe("Canceled event");
+    expect(
+      normalizeSubjectPattern(
+        "Updated invitation: Q1 Review @ Mon Jan 5, 2027 14:00 - 15:00 (GMT+7)",
+      ),
+    ).toBe("Updated invitation");
+    expect(
+      normalizeSubjectPattern(
+        "Payment received: Invoice #4821 from Acme Corp",
+      ),
+    ).toBe("Payment received");
+    expect(
+      normalizeSubjectPattern(
+        "Accepted: Design Sync @ Tue Jan 6, 2027 11:00 - 11:30 (GMT+7)",
+      ),
+    ).toBe("Accepted:");
+    expect(
+      normalizeSubjectPattern(
+        "Отменено мероприятие: Планерка @ Ср 30 дек 2026",
+      ),
+    ).toBe("Отменено мероприятие");
+    expect(
+      normalizeSubjectPattern(
+        "Новый комментарий: Задача NGD-3886",
+      ),
+    ).toBe("Новый комментарий");
+
+    const calRule = buildRuleProposal(
+      makeMsg({
+        from_email: "calendar-notification@google.com",
+        subject:
+          "Canceled event: Weekly SMM Sync @ Wed Dec 30, 2026 21:00 - 21:30 (GMT+7) (user@example.com)",
+      }),
+    );
+    expect(calRule.matchType).toBe("sender_subject");
+    expect(calRule.subjectPattern).toBe("Canceled event");
+    expect(
+      doesMessageMatchRule(
+        {
+          from_email: "calendar-notification@google.com",
+          subject: "Canceled event with note: Another Meeting @ Fri Jan 9, 2027 12:00",
+          list_id: null,
+        },
+        {
+          match_type: calRule.matchType,
+          match_value: calRule.matchValue,
+          subject_pattern: calRule.subjectPattern,
+        },
+      ),
+    ).toBe(true);
+    expect(
+      doesMessageMatchRule(
+        {
+          from_email: "calendar-notification@google.com",
+          subject: "Invitation: Important Client Call @ Fri Jan 9, 2027 15:00",
+          list_id: null,
+        },
+        {
+          match_type: calRule.matchType,
+          match_value: calRule.matchValue,
+          subject_pattern: calRule.subjectPattern,
+        },
+      ),
+    ).toBe(false);
+
     // Ignoring "[FIRING:1] ProbeLauncherPaused (probe page)" must sweep sibling alerts
     // with different statuses/counts/metadata while NOT touching unrelated alerts
     const alertRule = buildRuleProposal(

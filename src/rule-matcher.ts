@@ -217,9 +217,43 @@ export const normalizeSubjectPattern = (subject: string): string | null => {
     break;
   }
 
+  // Universal structural class-prefix extraction ("<Class Prefix>: <Variable Instance>").
+  // Works across any language & service (e.g. "Canceled event: Meeting @ Wed Dec 30...",
+  // "Payment received: Invoice #4821", "Отменено мероприятие: Планерка @ ...",
+  // "Accepted: Design Sync @ Tue Jan 6...") without hardcoding per-service word lists.
+  if (!isSecurityCodeEmail(s)) {
+    const classPrefixMatch = s.match(/^([^:()[\]{}<>@/#$%=+\d]{3,40}?)\s*:\s+(.{3,})$/);
+    if (classPrefixMatch) {
+      let prefix = classPrefixMatch[1]!.trim().replace(/\s+/g, " ");
+      const instance = classPrefixMatch[2]!.trim();
+      // Strip optional trailing modifiers like "with note" / "with comment"
+      prefix = prefix.replace(/\s+with\s+(?:note|comment|details)$/i, "").trim();
+      const words = prefix.split(" ").filter(Boolean);
+      const isConversationalPrefix =
+        /^(?:re|fw|fwd|aw|sv|отв|пересл|fyi|note|ps|p\.s\.|http|https|mailto|tel)$/i.test(
+          prefix,
+        );
+      if (!isConversationalPrefix && prefix.length >= 4 && words.length >= 1 && words.length <= 4) {
+        if (words.length >= 2) {
+          // Multi-word prefix before ":" (e.g. "Canceled event", "Payment received", "Отменено мероприятие")
+          return prefix;
+        }
+        // Single-word prefix before ":" — treat as a class prefix when the right-hand side
+        // clearly carries structured instance metadata (date/@, #id, digits, parens, or path)
+        if (/(?:@|#\d|\d|\([^)]+\)|\/)/.test(instance)) {
+          const isCodeIdentifier =
+            strippedLeadingStatus ||
+            /[a-z][A-Z]|[_.]/.test(prefix);
+          return isCodeIdentifier ? prefix : `${prefix}:`;
+        }
+      }
+    }
+  }
+
   // Strip trailing secondary metadata (parens, brackets, ticket/order IDs, hashes, statuses, dates, counts)
   // while preserving a meaningful core (>= 4 chars) before the suffix.
   const trailingPatterns: RegExp[] = [
+    /\s+@\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{1,2}[./-]\d{1,2})\b.*$/i,
     /\s*#\d[\dA-Za-z-]*.*$/,
     /\s*\|\s*[0-9a-f]{6,}.*$/i,
     /\s+[-|:]\s*(?:failed|succeeded|passed|resolved|firing|triggered|recovered|error|ok|up|down)\b.*$/i,
