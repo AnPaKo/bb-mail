@@ -637,9 +637,14 @@ export const MessageCard = memo(
             "relative flex items-start gap-2.5 py-2.5 pl-3.5 pr-3 transition-colors duration-150 hover:bg-muted/50",
             touchMode && "py-3",
             m.isUnread &&
+              !selected &&
+              !checked &&
               "bg-gradient-to-b from-sky-500/[0.13] via-sky-400/[0.04] to-transparent dark:from-sky-400/[0.15] dark:via-sky-500/[0.05] dark:to-transparent",
-            selected && "bg-sky-500/[0.10] dark:bg-sky-400/[0.12]",
-            checked && "bg-primary/[0.07]",
+            selected &&
+              !checked &&
+              "bg-amber-400/[0.18] hover:bg-amber-400/[0.22] ring-1 ring-inset ring-amber-500/35 dark:bg-amber-400/[0.16] dark:hover:bg-amber-400/[0.20] dark:ring-amber-400/35",
+            checked &&
+              "bg-amber-500/[0.22] hover:bg-amber-500/[0.26] ring-1 ring-inset ring-amber-500/45 dark:bg-amber-400/[0.22] dark:hover:bg-amber-400/[0.26] dark:ring-amber-400/45",
           )}
         >
         {/* Left 3px mailbox color rail */}
@@ -669,10 +674,10 @@ export const MessageCard = memo(
             });
           }}
           className={cn(
-            "group/avatar relative mt-0.5 flex shrink-0 items-center justify-center rounded-full text-xs font-semibold tracking-tight transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/60",
+            "group/avatar relative mt-0.5 flex shrink-0 items-center justify-center rounded-full text-xs font-semibold tracking-tight transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60",
             touchMode ? "size-10" : "size-9",
             checked
-              ? "scale-[1.02] bg-sky-600 text-white shadow-sm dark:bg-sky-500"
+              ? "scale-[1.02] bg-amber-500 text-amber-950 shadow-sm dark:bg-amber-400 dark:text-amber-950"
               : avatar.palette,
           )}
         >
