@@ -1,6 +1,7 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -55,7 +56,11 @@ export const readInstalledPluginVersion = (): string => {
           name?: string;
           version?: string;
         };
-        if (parsed.name === "bb-plugin-email" && parsed.version && parseSemver(parsed.version)) {
+        if (
+          parsed.name === "bb-plugin-email" &&
+          parsed.version &&
+          parseSemver(parsed.version)
+        ) {
           return parsed.version.trim();
         }
       }
@@ -116,21 +121,196 @@ export interface BbOutdatedEntry {
   candidate?: { version?: string; label?: string; display?: string };
 }
 
+/**
+ * Builds an enriched PATH so GUI-launched BB processes (especially macOS BB.app,
+ * which inherits only /usr/bin:/bin:/usr/sbin:/sbin) can find `bb`, `node`, `git`, and `npm`.
+ */
+export const buildBbChildEnv = (
+  baseEnv: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv => {
+  const home = homedir();
+  const existing = (baseEnv.PATH || baseEnv.Path || "")
+    .split(delimiter)
+    .filter(Boolean);
+  const extras: string[] = [];
+
+  if (process.execPath) {
+    extras.push(dirname(process.execPath));
+  }
+  if (platform === "darwin") {
+    extras.push(
+      "/Applications/BB.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app/host-daemon/dist",
+      join(
+        home,
+        "Applications",
+        "BB.app",
+        "Contents",
+        "Resources",
+        "app.asar.unpacked",
+        "node_modules",
+        "bb-app",
+        "host-daemon",
+        "dist",
+      ),
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      join(home, ".local", "bin"),
+      "/usr/bin",
+      "/bin",
+    );
+  } else if (platform === "win32") {
+    const localApp = baseEnv.LOCALAPPDATA || join(home, "AppData", "Local");
+    extras.push(
+      join(
+        localApp,
+        "Programs",
+        "bb",
+        "resources",
+        "app.asar.unpacked",
+        "node_modules",
+        "bb-app",
+        "host-daemon",
+        "dist",
+      ),
+    );
+  } else {
+    extras.push("/usr/local/bin", join(home, ".local", "bin"), "/usr/bin", "/bin");
+  }
+
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const entry of [...existing, ...extras]) {
+    const key = platform === "win32" ? entry.toLowerCase() : entry;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(entry);
+    }
+  }
+  const nextPath = merged.join(delimiter);
+  return platform === "win32"
+    ? { ...baseEnv, Path: nextPath, PATH: nextPath }
+    : { ...baseEnv, PATH: nextPath };
+};
+
+/**
+ * Resolves the exact `bb` CLI executable path across macOS BB.app, Windows, and Linux
+ * so auto-update never fails with `spawn bb ENOENT` under GUI-launched environments.
+ */
+export const resolveBbExecutable = (
+  platform: NodeJS.Platform = process.platform,
+  checkExists: (p: string) => boolean = existsSync,
+): string => {
+  const envOverride = process.env.BB_CLI || process.env.BB_BIN;
+  if (envOverride && checkExists(envOverride)) {
+    return envOverride;
+  }
+
+  const home = homedir();
+  const binName = platform === "win32" ? "bb.cmd" : "bb";
+  const candidates: string[] = [];
+
+  // Walk up from current host script / execPath to locate bundled host-daemon/dist/bb
+  for (const anchor of [process.argv[1], process.execPath]) {
+    if (!anchor) continue;
+    let cur = dirname(anchor);
+    for (let depth = 0; depth < 6; depth += 1) {
+      candidates.push(join(cur, "host-daemon", "dist", binName));
+      candidates.push(
+        join(
+          cur,
+          "Resources",
+          "app.asar.unpacked",
+          "node_modules",
+          "bb-app",
+          "host-daemon",
+          "dist",
+          binName,
+        ),
+      );
+      candidates.push(
+        join(
+          cur,
+          "resources",
+          "app.asar.unpacked",
+          "node_modules",
+          "bb-app",
+          "host-daemon",
+          "dist",
+          binName,
+        ),
+      );
+      const parent = dirname(cur);
+      if (parent === cur) break;
+      cur = parent;
+    }
+  }
+
+  if (platform === "darwin") {
+    candidates.push(
+      "/Applications/BB.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app/host-daemon/dist/bb",
+      join(
+        home,
+        "Applications",
+        "BB.app",
+        "Contents",
+        "Resources",
+        "app.asar.unpacked",
+        "node_modules",
+        "bb-app",
+        "host-daemon",
+        "dist",
+        "bb",
+      ),
+      "/opt/homebrew/bin/bb",
+      "/usr/local/bin/bb",
+      join(home, ".local", "bin", "bb"),
+    );
+  } else if (platform === "win32") {
+    const localApp = process.env.LOCALAPPDATA || join(home, "AppData", "Local");
+    candidates.push(
+      join(
+        localApp,
+        "Programs",
+        "bb",
+        "resources",
+        "app.asar.unpacked",
+        "node_modules",
+        "bb-app",
+        "host-daemon",
+        "dist",
+        "bb.cmd",
+      ),
+    );
+  } else {
+    candidates.push("/usr/local/bin/bb", join(home, ".local", "bin", "bb"), "/usr/bin/bb");
+  }
+
+  for (const c of candidates) {
+    if (checkExists(c)) return c;
+  }
+  return binName;
+};
+
 const getBbCommandSpec = (
   args: string[],
-): { file: string; args: string[] } => {
+): { file: string; args: string[]; env: NodeJS.ProcessEnv } => {
+  const bbBin = resolveBbExecutable();
+  const env = buildBbChildEnv();
   if (process.platform === "win32") {
     return {
       file: process.env.ComSpec || "cmd.exe",
-      args: ["/d", "/s", "/c", "bb", ...args],
+      args: ["/d", "/s", "/c", bbBin, ...args],
+      env,
     };
   }
-  return { file: "bb", args };
+  return { file: bbBin, args, env };
 };
 
 const queryBbOutdatedForEmail = async (): Promise<BbOutdatedEntry | null> => {
   const spec = getBbCommandSpec(["plugin", "outdated", "--json"]);
   const { stdout } = await execFileAsync(spec.file, spec.args, {
+    env: spec.env,
     timeout: 25_000,
     windowsHide: true,
     maxBuffer: 2 * 1024 * 1024,
@@ -149,7 +329,9 @@ const queryBbOutdatedForEmail = async (): Promise<BbOutdatedEntry | null> => {
   return null;
 };
 
-const spawnDetachedBbPluginUpdate = (): boolean => {
+const dispatchBbPluginUpdate = async (): Promise<void> => {
+  // `--no-wait` queues the server-side update job inside BB and returns immediately (~0.5s);
+  // the job survives plugin reload/disposal cleanly and reports any CLI/exec error right away.
   const spec = getBbCommandSpec([
     "plugin",
     "update",
@@ -157,13 +339,12 @@ const spawnDetachedBbPluginUpdate = (): boolean => {
     "--yes",
     "--no-wait",
   ]);
-  const child = spawn(spec.file, spec.args, {
-    detached: true,
-    stdio: "ignore",
+  await execFileAsync(spec.file, spec.args, {
+    env: spec.env,
+    timeout: 20_000,
     windowsHide: true,
+    maxBuffer: 1024 * 1024,
   });
-  child.unref();
-  return true;
 };
 
 export interface AutoUpdateKv {
@@ -177,6 +358,13 @@ export interface AutoUpdateLogger {
   activity: (level: "info" | "warn" | "error", msg: string) => void;
 }
 
+export interface AutoUpdateCheckResult {
+  status: "skipped" | "up_to_date" | "pinned" | "updating" | "error";
+  currentVersion: string;
+  latestVersion: string | null;
+  detail: string;
+}
+
 export interface AutoUpdaterDeps {
   currentVersion?: string;
   now?: () => number;
@@ -185,7 +373,7 @@ export interface AutoUpdaterDeps {
     etag: string | null,
   ) => Promise<GithubLatestResult>;
   queryOutdated?: () => Promise<BbOutdatedEntry | null>;
-  spawnUpdate?: () => boolean;
+  spawnUpdate?: () => Promise<void> | boolean;
 }
 
 export class PluginAutoUpdater {
@@ -196,7 +384,7 @@ export class PluginAutoUpdater {
     etag: string | null,
   ) => Promise<GithubLatestResult>;
   private readonly queryOutdated: () => Promise<BbOutdatedEntry | null>;
-  private readonly spawnUpdate: () => boolean;
+  private readonly spawnUpdate: () => Promise<void> | boolean;
 
   private readonly startedAt: number;
   private lastCheckAt = 0;
@@ -212,7 +400,7 @@ export class PluginAutoUpdater {
     this.now = deps.now ?? (() => Date.now());
     this.fetchLatest = deps.fetchLatest ?? fetchLatestGithubRelease;
     this.queryOutdated = deps.queryOutdated ?? queryBbOutdatedForEmail;
-    this.spawnUpdate = deps.spawnUpdate ?? spawnDetachedBbPluginUpdate;
+    this.spawnUpdate = deps.spawnUpdate ?? dispatchBbPluginUpdate;
     this.startedAt = this.now();
   }
 
@@ -239,26 +427,46 @@ export class PluginAutoUpdater {
     busy?: boolean;
     force?: boolean;
     logger: AutoUpdateLogger;
-  }): Promise<"skipped" | "up_to_date" | "pinned" | "updating" | "error"> {
+  }): Promise<AutoUpdateCheckResult> {
     const { enabled, busy = false, force = false, logger } = options;
-    if (!enabled && !force) return "skipped";
-    if (busy || this.inFlight) return "skipped";
+    const makeRes = (
+      status: AutoUpdateCheckResult["status"],
+      latestVersion: string | null,
+      detail: string,
+    ): AutoUpdateCheckResult => ({
+      status,
+      currentVersion: this.currentVersion,
+      latestVersion,
+      detail,
+    });
+
+    if (!enabled && !force) {
+      return makeRes("skipped", this.lastKnownRemoteTag, "Auto-update disabled");
+    }
+    if (busy || this.inFlight) {
+      return makeRes("skipped", this.lastKnownRemoteTag, "Check deferred (busy)");
+    }
     if (!parseSemver(this.currentVersion) || this.currentVersion === "0.0.0") {
-      return "skipped";
+      return makeRes("skipped", null, "Version unavailable");
     }
 
     const nowMs = this.now();
     if (!force) {
-      if (nowMs - this.startedAt < CHECK_INITIAL_DELAY_MS) return "skipped";
+      if (nowMs - this.startedAt < CHECK_INITIAL_DELAY_MS) {
+        return makeRes("skipped", this.lastKnownRemoteTag, "Startup grace window");
+      }
       if (this.lastCheckAt > 0 && nowMs - this.lastCheckAt < CHECK_INTERVAL_MS) {
-        return "skipped";
+        return makeRes("skipped", this.lastKnownRemoteTag, "Checked recently");
       }
     }
 
     this.inFlight = true;
     this.lastCheckAt = nowMs;
     try {
-      const latest = await this.fetchLatest(this.currentVersion, this.etag);
+      const latest = await this.fetchLatest(
+        this.currentVersion,
+        force ? null : this.etag,
+      );
       this.etag = latest.etag;
       const remoteTag = latest.notModified
         ? this.lastKnownRemoteTag
@@ -266,10 +474,19 @@ export class PluginAutoUpdater {
       if (remoteTag) this.lastKnownRemoteTag = remoteTag;
 
       if (!remoteTag || !parseSemver(remoteTag)) {
-        return "up_to_date";
+        return makeRes(
+          "up_to_date",
+          null,
+          `BB Mail v${this.currentVersion} is up to date.`,
+        );
       }
-      if (compareSemver(remoteTag, this.currentVersion) <= 0) {
-        return "up_to_date";
+      const cleanRemote = remoteTag.replace(/^v/, "");
+      if (compareSemver(cleanRemote, this.currentVersion) <= 0) {
+        return makeRes(
+          "up_to_date",
+          cleanRemote,
+          `BB Mail v${this.currentVersion} is up to date.`,
+        );
       }
 
       if (
@@ -277,25 +494,40 @@ export class PluginAutoUpdater {
         this.lastAttemptedTag === remoteTag &&
         nowMs - this.lastAttemptAt < SAME_VERSION_RETRY_COOLDOWN_MS
       ) {
-        return "skipped";
+        return makeRes(
+          "skipped",
+          cleanRemote,
+          `Update to v${cleanRemote} was already attempted recently.`,
+        );
       }
 
       const bbEntry = await this.queryOutdated();
-      if (!bbEntry) return "skipped";
+      if (!bbEntry) {
+        const msg = `Could not inspect BB plugin status for email (latest is v${cleanRemote}).`;
+        logger.logWarn(msg);
+        logger.activity("warn", msg);
+        return makeRes("error", cleanRemote, msg);
+      }
 
       if (bbEntry.outcome !== "update-available") {
+        const detail =
+          bbEntry.outcome === "pinned"
+            ? `v${cleanRemote} is available, but this install is pinned (${bbEntry.installed?.display ?? "local path"}).`
+            : `BB reported status "${bbEntry.outcome}" (latest v${cleanRemote}).`;
         if (bbEntry.outcome === "pinned" && !this.loggedPinnedNotice) {
           this.loggedPinnedNotice = true;
-          logger.logInfo(
-            `New release ${remoteTag} detected, but install is pinned (${bbEntry.installed?.display ?? "local"}) — auto-update skipped.`,
-          );
+          logger.logInfo(detail);
         }
-        return "pinned";
+        return makeRes(
+          bbEntry.outcome === "current" ? "up_to_date" : "pinned",
+          cleanRemote,
+          detail,
+        );
       }
 
       this.lastAttemptedTag = remoteTag;
       this.lastAttemptAt = nowMs;
-      const candidateLabel = bbEntry.candidate?.label ?? remoteTag.replace(/^v/, "");
+      const candidateLabel = bbEntry.candidate?.label ?? cleanRemote;
       logger.logInfo(
         `Auto-updating BB Mail from v${this.currentVersion} to v${candidateLabel} in background…`,
       );
@@ -303,11 +535,18 @@ export class PluginAutoUpdater {
         "info",
         `Updating BB Mail to v${candidateLabel} (from v${this.currentVersion})…`,
       );
-      this.spawnUpdate();
-      return "updating";
+      await this.spawnUpdate();
+      return makeRes(
+        "updating",
+        candidateLabel,
+        `Updating BB Mail from v${this.currentVersion} to v${candidateLabel} in the background…`,
+      );
     } catch (e) {
-      logger.logWarn(`Auto-update check failed: ${String(e)}`);
-      return "error";
+      const errMsg = e instanceof Error ? e.message : String(e);
+      const summary = `Auto-update check failed: ${errMsg.slice(0, 180)}`;
+      logger.logWarn(summary);
+      logger.activity("warn", summary);
+      return makeRes("error", this.lastKnownRemoteTag?.replace(/^v/, "") ?? null, summary);
     } finally {
       this.inFlight = false;
     }

@@ -1130,6 +1130,14 @@ const plugin = async (bb: BbPluginApi) => {
       return { enabled };
     },
 
+    async config_check_update() {
+      return autoUpdater.maybeCheckAndUpdate({
+        enabled: true,
+        force: true,
+        logger: autoUpdateLogger,
+      });
+    },
+
     async config_install_notifications_helper() {
       activityLog.push(
         "info",

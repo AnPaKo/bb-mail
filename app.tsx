@@ -258,6 +258,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
   const [aiLanguage, setAiLanguage] = useState(DEFAULT_AI_LANGUAGE);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const [pluginVersion, setPluginVersion] = useState("");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [accounts, setAccounts] = useState<AccountDto[]>([]);
   const [inboxTotal, setInboxTotal] = useState(0);
@@ -3119,6 +3120,22 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
     }
   };
 
+  const handleCheckUpdateNow = async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    try {
+      const res = await rpc.call("config_check_update");
+      showToast({
+        text: res.detail,
+        error: res.status === "error",
+      });
+    } catch (e) {
+      showToast({ text: String(e), error: true });
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   const handleDetectMailboxes = async (emails: string[]) => {
     const res = await rpc.call("mailboxes_detect", { emails });
     return res.mailboxes;
@@ -4657,6 +4674,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
               aiLanguage={aiLanguage}
               autoUpdate={autoUpdate}
               pluginVersion={pluginVersion}
+              checkingUpdate={checkingUpdate}
               connecting={connecting}
               pendingAuthUrl={pendingAuthUrl}
               onDetectMailboxes={handleDetectMailboxes}
@@ -4674,6 +4692,7 @@ const EmailPage = ({ subPath }: PluginNavPanelProps) => {
               onOpenOsNotificationSettings={handleOpenOsNotificationSettings}
               onChangeAiLanguage={handleChangeAiLanguage}
               onToggleAutoUpdate={handleToggleAutoUpdate}
+              onCheckUpdateNow={handleCheckUpdateNow}
               onTestToast={handleRecheckAndTestNotifications}
               onRequestAiGmailSetup={(emails, startFresh) =>
                 setGmailConfirmModal({ emails, startFresh })

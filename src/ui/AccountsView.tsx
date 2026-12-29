@@ -32,6 +32,7 @@ interface AccountsViewProps {
   aiLanguage: string;
   autoUpdate: boolean;
   pluginVersion: string;
+  checkingUpdate: boolean;
   connecting: boolean;
   pendingAuthUrl: string | null;
   onDetectMailboxes: (emails: string[]) => Promise<DetectedMailboxDto[]>;
@@ -61,6 +62,7 @@ interface AccountsViewProps {
   onOpenOsNotificationSettings: () => Promise<void>;
   onChangeAiLanguage: (language: string) => Promise<void>;
   onToggleAutoUpdate: (enabled: boolean) => Promise<void>;
+  onCheckUpdateNow: () => Promise<void>;
   onTestToast: () => Promise<void>;
   onRequestAiGmailSetup: (emails: string[], startFresh: boolean) => void;
   onLaunchAiAssist: (prompt: string) => void;
@@ -86,6 +88,7 @@ export const AccountsView = ({
   aiLanguage,
   autoUpdate,
   pluginVersion,
+  checkingUpdate,
   connecting,
   pendingAuthUrl,
   onDetectMailboxes,
@@ -103,6 +106,7 @@ export const AccountsView = ({
   onOpenOsNotificationSettings,
   onChangeAiLanguage,
   onToggleAutoUpdate,
+  onCheckUpdateNow,
   onTestToast,
   onRequestAiGmailSetup,
   onLaunchAiAssist,
@@ -615,15 +619,25 @@ export const AccountsView = ({
                 the Activity Log.
               </p>
             </div>
-            <label className="flex cursor-pointer select-none items-center gap-2.5 rounded-md border border-border bg-background/60 px-3 py-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={autoUpdate}
-                onChange={(e) => void onToggleAutoUpdate(e.target.checked)}
-                className="size-4 cursor-pointer accent-primary"
-              />
-              <span>Auto-update</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={checkingUpdate}
+                onClick={() => void onCheckUpdateNow()}
+              >
+                {checkingUpdate ? "Checking…" : "Check now"}
+              </Button>
+              <label className="flex cursor-pointer select-none items-center gap-2.5 rounded-md border border-border bg-background/60 px-3 py-1.5 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={autoUpdate}
+                  onChange={(e) => void onToggleAutoUpdate(e.target.checked)}
+                  className="size-4 cursor-pointer accent-primary"
+                />
+                <span>Auto-update</span>
+              </label>
+            </div>
           </div>
         </section>
       </div>

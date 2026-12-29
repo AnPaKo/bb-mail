@@ -249,6 +249,15 @@ export const rpcContract = defineRpcContract({
     input: z.object({ enabled: z.boolean() }).strict(),
     output: z.object({ enabled: z.boolean() }),
   },
+  config_check_update: {
+    input: z.null(),
+    output: z.object({
+      status: z.enum(["skipped", "up_to_date", "pinned", "updating", "error"]),
+      currentVersion: z.string(),
+      latestVersion: z.string().nullable(),
+      detail: z.string(),
+    }),
+  },
   config_install_notifications_helper: {
     input: z.null(),
     output: z.object({

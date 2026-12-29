@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildBbChildEnv,
   compareSemver,
   parseSemver,
   PluginAutoUpdater,
   readInstalledPluginVersion,
+  resolveBbExecutable,
   type AutoUpdateKv,
   type AutoUpdateLogger,
 } from "../src/auto-update.js";
@@ -57,6 +59,21 @@ describe("auto-update", () => {
     expect(v).not.toBe("0.0.0");
   });
 
+  it("resolves macOS BB.app executable & enriches GUI PATH", () => {
+    const resolved = resolveBbExecutable(
+      "darwin",
+      (p) =>
+        p ===
+        "/Applications/BB.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app/host-daemon/dist/bb",
+    );
+    expect(resolved).toBe(
+      "/Applications/BB.app/Contents/Resources/app.asar.unpacked/node_modules/bb-app/host-daemon/dist/bb",
+    );
+    const env = buildBbChildEnv({ PATH: "/usr/bin:/bin" }, "darwin");
+    expect(env.PATH).toContain("/opt/homebrew/bin");
+    expect(env.PATH).toContain("/usr/local/bin");
+  });
+
   it("logs 'Auto-updated BB Mail' in Activity Log on boot after an upgrade", async () => {
     const kv = createMemoryKv();
     const logger = createSpyLogger();
@@ -74,7 +91,7 @@ describe("auto-update", () => {
 
   it("silently spawns bb plugin update when enabled and BB reports update-available", async () => {
     let clock = 1_000_000;
-    const spawnUpdate = vi.fn(() => true);
+    const spawnUpdate = vi.fn(async () => {});
     const logger = createSpyLogger();
 
     const updater = new PluginAutoUpdater({
@@ -90,23 +107,25 @@ describe("auto-update", () => {
     });
 
     // Too early (within 2-minute startup grace window)
-    expect(await updater.maybeCheckAndUpdate({ enabled: true, logger })).toBe("skipped");
+    expect((await updater.maybeCheckAndUpdate({ enabled: true, logger })).status).toBe("skipped");
     expect(spawnUpdate).not.toHaveBeenCalled();
 
     // Advance past startup delay, disabled -> skipped
     clock += 3 * 60_000;
-    expect(await updater.maybeCheckAndUpdate({ enabled: false, logger })).toBe("skipped");
+    expect((await updater.maybeCheckAndUpdate({ enabled: false, logger })).status).toBe("skipped");
     expect(spawnUpdate).not.toHaveBeenCalled();
 
-    // Enabled -> detects update and spawns detached update silently
-    expect(await updater.maybeCheckAndUpdate({ enabled: true, logger })).toBe("updating");
+    // Enabled -> detects update and dispatches background update silently
+    const res = await updater.maybeCheckAndUpdate({ enabled: true, logger });
+    expect(res.status).toBe("updating");
+    expect(res.latestVersion).toBe("1.0.5");
     expect(spawnUpdate).toHaveBeenCalledTimes(1);
     expect(logger.activities.some((a) => a.msg.includes("1.0.5"))).toBe(true);
   });
 
   it("never updates pinned/local dev installs", async () => {
     let clock = 1_000_000;
-    const spawnUpdate = vi.fn(() => true);
+    const spawnUpdate = vi.fn(async () => {});
     const logger = createSpyLogger();
 
     const updater = new PluginAutoUpdater({
@@ -122,7 +141,7 @@ describe("auto-update", () => {
     });
 
     clock += 5 * 60_000;
-    expect(await updater.maybeCheckAndUpdate({ enabled: true, logger })).toBe("pinned");
+    expect((await updater.maybeCheckAndUpdate({ enabled: true, logger })).status).toBe("pinned");
     expect(spawnUpdate).not.toHaveBeenCalled();
   });
 });
